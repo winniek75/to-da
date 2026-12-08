@@ -228,3 +228,10 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .code{font:800 22px var(--num);letter-spacing:.12em;user-select:all;-webkit-user-select:all}
 .toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:13px;font-weight:700;padding:9px 16px;border-radius:20px;z-index:20;max-width:90%}
 #root{height:100%}
+.tov{display:flex;align-items:center;gap:16px;border-top:1px solid var(--ink);border-bottom:1px solid var(--line);padding:8px 0}
+.tov>div:first-child{flex:none;padding-right:16px;border-right:1px solid var(--line)}
+.tov small{display:block;font-size:10px;font-weight:500;color:var(--mute)}
+.tov b{font:800 34px/1 var(--num);font-stretch:80%}
+.tsk{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;flex:1;font:700 15px var(--num);font-stretch:80%}
+.ovb{position:absolute;top:-4px;left:10px;font:800 11px/1 var(--num);background:var(--card);color:var(--ink);border-radius:2px;padding:2px 4px}
+.bn.ovc{min-width:30px}
