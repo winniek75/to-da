@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from './engine.js';
+
+function roster() {
+  const ps = []; for (let i = 1; i <= 9; i++) ps.push({ id: 'p' + i, no: i, name: '選手' + i, pos: [i] });
+  E.setPlayers(ps); E.setLineup(ps.map((p, i) => ({ pid: p.id, pos: i + 1 })));
+}
+
+test('後攻：1回の流れ・得点・球数', () => {
+  roster(); E.newGame({ opp: '相手', first: 0 });
+  ['C', 'S', 'B', 'S'].forEach(E.pitch); E.play({ code: 'OUT', bt: 'G', seq: [6, 3] }); E.pitch('B'); E.play({ code: '1B', bt: 'L', seq: [8] }); E.play({ code: 'OUT', bt: 'F', seq: [8] });
+  assert.deepEqual([E.G.inn, E.G.half, E.batTeam()], [1, 1, 1]);
+  E.play({ code: '1B', bt: 'G', seq: [8] }); E.runnerAdv(0, 'SB'); ['B', 'B', 'B', 'B'].forEach(E.pitch); E.pitch('C'); E.play({ code: '2B', bt: 'L', seq: [7] });
+  ['C', 'F', 'S'].forEach(E.pitch); E.play({ code: 'OUT', bt: 'G', seq: [4, 3] }); E.play({ code: 'OUT', bt: 'F', seq: [9] });
+  E.play({ code: 'OUT', bt: 'G', seq: [5, 3] }); E.pitch('B'); E.pitch('C');
+  assert.deepEqual(E.G.score, [[0, 0], [1]]); assert.deepEqual(E.G.hits, [1, 2]);
+  assert.deepEqual([E.G.inn, E.G.half, E.G.outs, E.G.b, E.G.s], [2, 0, 1, 1, 1]);
+  assert.equal(E.pc(1), 11); assert.equal(E.pc(0), 12);
+  assert.equal(E.G.pa[4].sb, 1); assert.equal(E.G.pa[0].kk, 'S');
+  assert.equal(E.line('p1').h, 1); assert.equal(E.line('p1').run, 1); assert.equal(E.line('p3').rbi, 1);
+  assert.equal(E.allLines().length, 6);
+});
+
+test('先攻：表に自チームが攻撃する', () => {
+  roster(); E.newGame({ opp: '相手', first: 1 });
+  assert.equal(E.batTeam(), 1); assert.deepEqual(E.G.score, [[], [0]]);
+  E.play({ code: 'HR', bt: 'F', seq: [8] }); assert.equal(E.total(1), 1); assert.equal(E.G.pa[0].pid, 'p1');
+  E.play({ code: 'OUT', bt: 'G', seq: [6, 3] }); E.play({ code: 'OUT', bt: 'G', seq: [6, 3] }); E.play({ code: 'OUT', bt: 'G', seq: [6, 3] });
+  assert.deepEqual([E.G.inn, E.G.half, E.batTeam()], [1, 1, 0]); assert.deepEqual(E.G.score, [[0], [1]]);
+  E.pitch('B'); assert.equal(E.pc(1), 1);
+  E.play({ code: 'E', bt: 'G', seq: [6] }); assert.deepEqual(E.G.errs, [0, 1]);
+});
+
+test('満塁の押し出し・本塁打・取り消し・併殺・暴投・修正', () => {
+  roster(); E.newGame({ first: 1 });
+  E.play({ code: '1B', bt: 'G', seq: [8] }); E.play({ code: '1B', bt: 'G', seq: [7] }); E.play({ code: '1B', bt: 'L', seq: [9] });
+  ['B', 'B', 'B', 'B'].forEach(E.pitch); assert.equal(E.total(1), 1);
+  E.play({ code: 'HR', bt: 'F', seq: [8] }); assert.equal(E.total(1), 5); assert.equal(E.G.pa[4].rbi, 4);
+  assert.equal(E.undo(), true); assert.equal(E.total(1), 1);
+  E.play({ code: 'DP', bt: 'G', seq: [5, 4, 3], outs: E.defaultDP() }); assert.equal(E.G.outs, 2);
+  assert.deepEqual(E.G.bases.map((x) => x != null), [false, true, true]);
+  E.allAdv('WP'); assert.equal(E.total(1), 2); E.runnerBack(2);
+  assert.deepEqual(E.G.bases.map((x) => x != null), [false, true, false]);
+  E.runnerOut(1, 'PO'); assert.deepEqual([E.G.inn, E.G.half], [1, 1]);
+});
+
+test('野選・犠飛・振り逃げ・自由記入', () => {
+  roster(); E.newGame({ first: 1 });
+  E.play({ code: '1B', bt: 'G', seq: [9] }); E.play({ code: 'FC', bt: 'G', seq: [6, 4], outs: [0] });
+  assert.equal(E.G.outs, 1); assert.deepEqual(E.G.bases.map((x) => x != null), [true, false, false]);
+  E.runnerAdv(0, 'SB'); E.runnerAdv(1, 'BK'); E.play({ code: 'SF', seq: [8] }); assert.equal(E.total(1), 1); assert.equal(E.G.outs, 2);
+  E.play({ code: 'KWP' }); assert.equal(E.G.bases[0] != null, true); assert.equal(E.line('p4').k, 1);
+  E.play({ code: 'OTHO', note: '反則打球' }); assert.deepEqual([E.G.inn, E.G.half], [1, 1]);
+  assert.match(E.G.log[0][1], /反則打球/);
+});
+
+test('打順が空の枠でも記録できる・年度は4月始まり', () => {
+  E.setPlayers([]); E.setLineup([]); E.newGame({ first: 1 });
+  E.play({ code: '1B', bt: 'G', seq: [8] }); assert.equal(E.G.pa[0].pid, null); assert.equal(E.allLines().length, 0);
+  assert.equal(E.seasonOf('2026-03-31'), 2025); assert.equal(E.seasonOf('2026-04-01'), 2026);
+});
+
+test('保存した状態から再開できる', () => {
+  roster(); E.newGame({ first: 0 }); E.pitch('B'); E.play({ code: '2B', bt: 'L', seq: [7] });
+  const saved = JSON.parse(JSON.stringify(E.G)); E.newGame({}); E.setG(saved);
+  E.play({ code: '2B', bt: 'G', seq: [9] }); assert.equal(E.total(0), 1); assert.equal(E.G.pa.length, 2);
+});

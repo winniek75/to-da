@@ -1,0 +1,27 @@
+// 開発時の動作確認用。ブラウザのメモリ上だけで動く仮のデータベース（本番ビルドでは使われない）
+let uid = null, seq = 1; const id = () => 'm' + (seq++);
+const T = { teams: [], players: [], members: [], invites: [], games: [], states: {}, lines: [], users: {} };
+const clone = (x) => JSON.parse(JSON.stringify(x));
+let authCb = () => {};
+export async function init() { return uid ? { id: uid, email: T.users[uid] } : null; }
+export function onAuth(cb) { authCb = cb; }
+export async function signIn(email, pw) { const u = Object.keys(T.users).find((k) => T.users[k] === email); if (!u) throw new Error('メールアドレスかパスワードが違います。'); uid = u; return { id: uid, email }; }
+export async function signUp(email) { uid = id(); T.users[uid] = email; return { user: { id: uid, email }, needConfirm: false }; }
+export async function signOut() { uid = null; authCb('SIGNED_OUT', null); }
+export async function myTeams() { return T.members.filter((m) => m.user_id === uid).map((m) => ({ team: clone(T.teams.find((t) => t.id === m.team_id)), role: m.role, player_id: m.player_id, display_name: m.display_name })); }
+export async function createTeam(name) { const t = { id: id(), name, pitch_limit: 70, perm: { live: true, stats: 'all', photo: true, skill: false, memo: false }, lineup: [] }; T.teams.push(t); T.members.push({ team_id: t.id, user_id: uid, role: 'admin', player_id: null, display_name: '管理者' }); return clone(t); }
+export async function joinTeam(code, name) { const i = T.invites.find((x) => x.code === code.trim()); if (!i) throw new Error('招待コードが違うか、有効期限が切れています。'); if (T.members.find((m) => m.team_id === i.team_id && m.user_id === uid)) return null; T.members.push({ team_id: i.team_id, user_id: uid, role: i.role, player_id: i.player_id, display_name: name || '' }); return i.team_id; }
+export async function loadTeam(tid) { return clone({ team: T.teams.find((t) => t.id === tid), players: T.players.filter((p) => p.team_id === tid), members: T.members.filter((m) => m.team_id === tid), invites: T.invites.filter((m) => m.team_id === tid), games: T.games.filter((g) => g.team_id === tid).reverse(), lines: T.lines.filter((l) => l.team_id === tid) }); }
+export async function refresh(tid) { const d = await loadTeam(tid); return { team: d.team, games: d.games, lines: d.lines }; }
+export async function updateTeam(tid, patch) { const t = T.teams.find((x) => x.id === tid); Object.assign(t, clone(patch)); return clone(t); }
+export async function savePlayer(tid, p) { let r = T.players.find((x) => x.id === p.id); if (!r) { r = { id: id(), team_id: tid, photo: null }; T.players.push(r); } Object.assign(r, clone({ no: p.no, name: p.name, grade: p.grade, bt: p.bt, pos: p.pos, sk: p.sk, memo: p.memo })); return r.id; }
+export async function setPhoto(tid, pid, data) { T.players.find((x) => x.id === pid).photo = data; }
+export async function deletePlayer(pid) { T.players = T.players.filter((x) => x.id !== pid); }
+export async function createGame(tid, meta, state, lineup) { const g = Object.assign({ id: id(), team_id: tid, status: 'live', us: 0, them: 0, pitch: {} }, meta); T.games.push(g); T.states[g.id] = clone({ state, lineup }); return clone(g); }
+export async function saveGame(game, state, lines, patch) { const g = T.games.find((x) => x.id === game.id); Object.assign(g, clone(patch)); T.states[g.id].state = clone(state); T.lines = T.lines.filter((l) => l.game_id !== g.id); const rows = lines.map((l) => Object.assign({ game_id: g.id, team_id: g.team_id, season: g.season }, l)); T.lines.push(...clone(rows)); return { game: clone(g), lines: rows }; }
+export async function loadState(gid) { return T.states[gid] ? clone(T.states[gid]) : null; }
+export async function deleteGame(gid) { T.games = T.games.filter((g) => g.id !== gid); T.lines = T.lines.filter((l) => l.game_id !== gid); }
+export async function createInvite(tid, inv) { const r = { code: 'CODE' + id().toUpperCase() + 'XYZ', team_id: tid, role: inv.role, player_id: inv.player_id || null, label: inv.label || '' }; T.invites.push(r); return clone(r); }
+export async function deleteInvite(code) { T.invites = T.invites.filter((x) => x.code !== code); }
+export async function updateMember(tid, u, patch) { Object.assign(T.members.find((m) => m.team_id === tid && m.user_id === u), patch); }
+export async function removeMember(tid, u) { T.members = T.members.filter((m) => !(m.team_id === tid && m.user_id === u)); }

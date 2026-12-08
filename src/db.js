@@ -1,0 +1,128 @@
+// データベース（Supabase）とのやり取り。画面側はここの関数だけを使う
+import { createClient } from '@supabase/supabase-js';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const MSG = [
+  [/Invalid login credentials/i, 'メールアドレスかパスワードが違います。'],
+  [/Email not confirmed/i, 'メールの確認がまだです。届いたメールのリンクを開いてからログインしてください。'],
+  [/User already registered/i, 'このメールアドレスは登録済みです。ログインしてください。'],
+  [/Password should be at least/i, 'パスワードは6文字以上にしてください。'],
+  [/rate limit|too many/i, '短時間に操作が集中しました。少し待ってからもう一度お試しください。'],
+  [/INVITE_INVALID/, '招待コードが違うか、有効期限が切れています。'],
+  [/ADMIN_ROLE_FIXED/, '管理者の役割は変更できません。'],
+  [/duplicate key/i, 'すでに登録されています。'],
+  [/row-level security|permission denied/i, 'この操作をする権限がありません。'],
+  [/Failed to fetch|NetworkError|fetch failed/i, '通信できませんでした。電波の状態を確認してください。'],
+];
+function fail(error) {
+  const raw = (error && (error.message || error.error_description)) || String(error);
+  const hit = MSG.find((m) => m[0].test(raw));
+  const e = new Error(hit ? hit[1] : 'エラーが発生しました：' + raw);
+  e.raw = raw; throw e;
+}
+async function q(p) { const { data, error } = await p; if (error) fail(error); return data; }
+
+export async function init() { const { data } = await sb.auth.getSession(); return data.session ? data.session.user : null; }
+export function onAuth(cb) { sb.auth.onAuthStateChange((ev, session) => cb(ev, session ? session.user : null)); }
+export async function signIn(email, password) { const { data, error } = await sb.auth.signInWithPassword({ email, password }); if (error) fail(error); return data.user; }
+export async function signUp(email, password) {
+  const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
+  if (error) fail(error);
+  // 確認メールが必要な設定では session が空で返る。登録済みアドレスの場合は identities が空になる
+  if (data.user && data.user.identities && data.user.identities.length === 0) fail({ message: 'User already registered' });
+  return { user: data.session ? data.user : null, needConfirm: !data.session };
+}
+export async function signOut() { await sb.auth.signOut(); }
+
+export async function myTeams(uid) {
+  const rows = await q(sb.from('memberships').select('role,player_id,display_name,teams(*)').eq('user_id', uid).order('created_at'));
+  return rows.filter((r) => r.teams).map((r) => ({ team: r.teams, role: r.role, player_id: r.player_id, display_name: r.display_name }));
+}
+export async function createTeam(name) { return q(sb.from('teams').insert({ name }).select().single()); }
+export async function joinTeam(code, displayName) {
+  const { data, error } = await sb.from('memberships').insert({ invite_code: code.trim(), display_name: displayName || '' }).select('team_id').single();
+  if (error) { if (/duplicate key/i.test(error.message)) return null; fail(error); }
+  return data.team_id;
+}
+
+function mergePlayers(players, skills, memos, photos) {
+  const sk = {}, me = {}, ph = {};
+  skills.forEach((r) => { sk[r.player_id] = r.skills; });
+  memos.forEach((r) => { me[r.player_id] = r.memo; });
+  photos.forEach((r) => { ph[r.player_id] = r.data; });
+  return players.map((p) => ({ id: p.id, no: p.no, name: p.name, grade: p.grade, bt: p.bt, pos: p.positions || [], sk: sk[p.id] || null, memo: me[p.id] != null ? me[p.id] : null, photo: ph[p.id] || null }));
+}
+export async function loadTeam(teamId) {
+  const [team, players, skills, memos, photos, members, invites, games, lines] = await Promise.all([
+    q(sb.from('teams').select('*').eq('id', teamId).single()),
+    q(sb.from('players').select('*').eq('team_id', teamId).order('no')),
+    q(sb.from('player_skills').select('player_id,skills').eq('team_id', teamId)),
+    q(sb.from('player_memos').select('player_id,memo').eq('team_id', teamId)),
+    q(sb.from('player_photos').select('player_id,data').eq('team_id', teamId)),
+    q(sb.from('memberships').select('user_id,role,player_id,display_name,created_at').eq('team_id', teamId).order('created_at')),
+    q(sb.from('invites').select('*').eq('team_id', teamId).order('created_at')),
+    q(sb.from('games').select('*').eq('team_id', teamId).order('played_on', { ascending: false }).order('created_at', { ascending: false })),
+    q(sb.from('game_lines').select('*').eq('team_id', teamId)),
+  ]);
+  return { team, players: mergePlayers(players, skills, memos, photos), members, invites, games, lines };
+}
+// 閲覧者の自動更新用（軽い読み直し）
+export async function refresh(teamId) {
+  const [team, games, lines] = await Promise.all([
+    q(sb.from('teams').select('*').eq('id', teamId).single()),
+    q(sb.from('games').select('*').eq('team_id', teamId).order('played_on', { ascending: false }).order('created_at', { ascending: false })),
+    q(sb.from('game_lines').select('*').eq('team_id', teamId)),
+  ]);
+  return { team, games, lines };
+}
+export async function updateTeam(teamId, patch) { return q(sb.from('teams').update(patch).eq('id', teamId).select().single()); }
+
+export async function savePlayer(teamId, p) {
+  const row = { team_id: teamId, no: p.no || 0, name: p.name, grade: p.grade || '', bt: p.bt || '', positions: p.pos || [] };
+  let id = p.id;
+  if (id) await q(sb.from('players').update(row).eq('id', id));
+  else id = (await q(sb.from('players').insert(row).select('id').single())).id;
+  await Promise.all([
+    q(sb.from('player_skills').upsert({ player_id: id, team_id: teamId, skills: p.sk || [3, 3, 3, 3, 3, 3] })),
+    q(sb.from('player_memos').upsert({ player_id: id, team_id: teamId, memo: p.memo || '' })),
+  ]);
+  return id;
+}
+export async function setPhoto(teamId, pid, data) {
+  if (data) await q(sb.from('player_photos').upsert({ player_id: pid, team_id: teamId, data }));
+  else await q(sb.from('player_photos').delete().eq('player_id', pid));
+}
+export async function deletePlayer(pid) { await q(sb.from('players').delete().eq('id', pid)); }
+
+export async function createGame(teamId, meta, state, lineup) {
+  const game = await q(sb.from('games').insert(Object.assign({ team_id: teamId, status: 'live' }, meta)).select().single());
+  await q(sb.from('game_states').insert({ game_id: game.id, team_id: teamId, state, lineup }));
+  return game;
+}
+const lastPids = {};
+export async function saveGame(game, state, lines, patch) {
+  const prev = lastPids[game.id] || [];
+  const now = lines.map((l) => l.player_id);
+  const zero = prev.filter((id) => now.indexOf(id) < 0).map((id) => ({ player_id: id, pa: 0, ab: 0, h: 0, rbi: 0, run: 0, bb: 0, k: 0, sb: 0 }));
+  const rows = lines.concat(zero).map((l) => Object.assign({ game_id: game.id, team_id: game.team_id, season: game.season }, l));
+  const [g] = await Promise.all([
+    q(sb.from('games').update(patch).eq('id', game.id).select().single()),
+    q(sb.from('game_states').update({ state }).eq('game_id', game.id)),
+    rows.length ? q(sb.from('game_lines').upsert(rows, { onConflict: 'game_id,player_id' })) : null,
+  ]);
+  lastPids[game.id] = now;
+  return { game: g, lines: rows };
+}
+export async function loadState(gameId) { return q(sb.from('game_states').select('state,lineup').eq('game_id', gameId).maybeSingle()); }
+export async function deleteGame(id) { await q(sb.from('games').delete().eq('id', id)); }
+
+function newCode() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', a = new Uint8Array(10); crypto.getRandomValues(a);
+  return Array.from(a, (x) => abc[x % abc.length]).join('');
+}
+export async function createInvite(teamId, inv) { return q(sb.from('invites').insert({ code: newCode(), team_id: teamId, role: inv.role, player_id: inv.player_id || null, label: inv.label || '' }).select().single()); }
+export async function deleteInvite(code) { await q(sb.from('invites').delete().eq('code', code)); }
+export async function updateMember(teamId, userId, patch) { await q(sb.from('memberships').update(patch).eq('team_id', teamId).eq('user_id', userId)); }
+export async function removeMember(teamId, userId) { await q(sb.from('memberships').delete().eq('team_id', teamId).eq('user_id', userId)); }
