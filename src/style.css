@@ -275,3 +275,9 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .bk td.nm{box-shadow:-6px 0 0 var(--card)}
 .bk tr:first-child th:first-child{box-shadow:-6px 0 0 var(--paper)}
 .bk td.nm::before,.bk tr:first-child th:first-child::before{content:'';position:absolute;left:-3px;top:-1px;bottom:-1px;width:5px;background:var(--card)}
+/* 代打・代走で出て守備が未定 */
+.orow .p.pd,.rrow .pp.pd{border-color:var(--red);color:var(--red);border-style:dashed}
+.spot .ps.pd{background:var(--red)}
+.chips button.was{border-style:dashed;border-color:var(--ink)}
+.alert.pdg b{display:block;margin-bottom:2px}.alert.pdg .chips{margin-top:8px}
+.alert.pdg .chips button{color:var(--ink)}

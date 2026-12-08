@@ -167,3 +167,22 @@ test('打順からの交代：代打・代走・守備変更・相手の控え�
   const h1 = E.slotHistory(E.G, 1, 0, '選手10');
   assert.equal(h1[0].name, '選手1'); assert.equal(h1[1].role, 'PR');
 });
+
+test('代打・代走で出た選手の守備位置', () => {
+  E.setPlayers([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => ({ id: 'p' + n, name: '選手' + n, no: n, pos: [1], sk: [] })));
+  E.setLineup([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n, i) => ({ pid: 'p' + n, pos: i + 1 })));
+  E.newGame({ opp: '相手', first: 1 });
+  E.subIn(1, 5, { pid: 'p10' }, 'PH');           // 6番（遊撃）に代打
+  assert.equal(E.pendRole(E.G, 1, 5), 'PH'); assert.deepEqual(E.pendList(1), [5]);
+  assert.ok(E.swapPos(1, 5, 6));                  // そのまま遊撃に入る
+  assert.equal(E.pendRole(E.G, 1, 5), ''); assert.equal(E.LINEUP[5].pos, 6);
+  assert.equal(E.subText(E.G.subs[1]), '守備につく　選手10（代打→ショート）');
+  E.undo(); assert.equal(E.pendRole(E.G, 1, 5), 'PH');
+  assert.ok(E.swapPos(1, 5, 7));                  // 左翼に入り、左翼の選手が遊撃へ
+  assert.equal(E.LINEUP[5].pos, 7); assert.equal(E.LINEUP[6].pos, 6); assert.equal(E.G.subs.length, 3);
+  E.subIn(1, 0, { pid: 'p11' }, 'PR'); assert.equal(E.pendRole(E.G, 1, 0), 'PR');
+  E.subIn(1, 0, { pid: 'p1' }, '');               // 守備から別の選手が入ると未定は消える
+  assert.equal(E.pendRole(E.G, 1, 0), '');
+  E.G.opl[2] = { n: '田中', no: '', pos: 4 }; E.subIn(0, 2, { n: '鈴木' }, 'PH');
+  assert.deepEqual(E.pendList(0), [2]); assert.ok(E.swapPos(0, 2, 4)); assert.deepEqual(E.pendList(0), []);
+});

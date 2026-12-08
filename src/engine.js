@@ -186,9 +186,14 @@ export function recordSub(ev) {
   G.log.unshift([innLabel(), subText(e)]);
 }
 export const ROLE = { PH: '代打', PR: '代走' };
+export const posLabel = (v) => ROLE[v] || POSL[v] || '未設定';
+// 代打・代走で出て、まだ守備位置が決まっていない打順（守備につくときに決める）
+export function pendRole(g, t, i) { g = g || G; return (g && g.ph && g.ph[t] && g.ph[t][i]) || ''; }
+export function pendList(t) { const m = (G && G.ph && G.ph[t]) || {}; return Object.keys(m).map(Number).sort((a, b) => a - b); }
+function setPend(t, i, role) { if (!G.ph) G.ph = [{}, {}]; if (role) G.ph[t][i] = role; else delete G.ph[t][i]; }
 export function subText(e) {
   const who = e.t === 0 ? '相手　' : '';
-  if (e.kind === 'pos') return who + '守備変更　' + e.name + '（' + (POSL[e.from] || '未設定') + '→' + (POSL[e.to] || '未設定') + '）';
+  if (e.kind === 'pos') return who + (ROLE[e.from] ? '守備につく　' : '守備変更　') + e.name + '（' + posLabel(e.from) + '→' + posLabel(e.to) + '）';
   return who + (ROLE[e.role] || '選手交代') + '　' + (e.i + 1) + '番　' + (e.out || '—') + ' → ' + e.name + (e.pos && !e.role ? '（' + POSL[e.pos] + '）' : '');
 }
 // いま塁にいる、その打順の走者（いなければ -1）
@@ -211,24 +216,26 @@ export function subIn(t, i, who, role) {
     if (cur.n) G.opb.push({ n: cur.n, no: cur.no || '', used: 1 });
     G.opl[i] = { n: name, no: (who.no || '').trim(), pos };
   }
+  setPend(t, i, ROLE[role] ? role : '');
   if (role === 'PR') { const b = slotOnBase(t, i); if (b >= 0) { const x = G.pa[G.bases[b]]; x.pr = { pid, name, sb0: x.sb }; } }
   recordSub({ kind: 'sub', role: role || '', t, i, out, name, pid, pos });
   return true;
 }
-// 打順 i の選手の守備位置を pos にする。そこを守っていた選手とは入れ替える
+// 打順 i の選手の守備位置を pos にする。そこを守っていた選手とは入れ替える。
+// 代打・代走で出た選手は、同じ位置を選んでも「守備につく」として記録する
 export function swapPos(t, i, pos) {
-  if (!G || !(pos >= 1 && pos <= 9)) return false;
+  if (!G || !(pos >= 1 && pos <= 9)) return false; const pr = pendRole(G, t, i);
   if (t === 1) {
-    const s = LINEUP[i], o = LINEUP.find((x) => x.pos === pos); if (!s || !o || o === s) return false;
-    save(true); const from = s.pos, a = byId(s.pid), c = byId(o.pid); s.pos = pos; o.pos = from;
-    if (a) recordSub({ kind: 'pos', t: 1, name: a.name, from, to: pos });
-    if (c) recordSub({ kind: 'pos', t: 1, name: c.name, from: pos, to: from });
+    const s = LINEUP[i], o = LINEUP.find((x) => x.pos === pos); if (!s || !o || (o === s && !pr)) return false;
+    save(true); const from = s.pos, a = byId(s.pid), c = byId(o.pid); s.pos = pos; if (o !== s) o.pos = from; setPend(1, i, '');
+    if (a) recordSub({ kind: 'pos', t: 1, name: a.name, from: pr || from, to: pos });
+    if (c && o !== s) recordSub({ kind: 'pos', t: 1, name: c.name, from: pendRole(G, 1, LINEUP.indexOf(o)) || pos, to: from });
   } else {
-    const s = G.opl[i], o = G.opl.find((x) => x.pos === pos); if (!s || o === s) return false;
-    save(true); const from = s.pos || 0; s.pos = pos; if (o) o.pos = from;
+    const s = G.opl[i], o = G.opl.find((x) => x.pos === pos); if (!s || (o === s && !pr)) return false;
+    save(true); const from = s.pos || 0; s.pos = pos; if (o && o !== s) o.pos = from; setPend(0, i, '');
     const nm = (x) => x.n || '相手' + (G.opl.indexOf(x) + 1) + '番';
-    recordSub({ kind: 'pos', t: 0, name: nm(s), from, to: pos });
-    if (o) recordSub({ kind: 'pos', t: 0, name: nm(o), from: pos, to: from });
+    recordSub({ kind: 'pos', t: 0, name: nm(s), from: pr || from, to: pos });
+    if (o && o !== s) recordSub({ kind: 'pos', t: 0, name: nm(o), from: pendRole(G, 0, G.opl.indexOf(o)) || pos, to: from });
   }
   return true;
 }
