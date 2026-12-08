@@ -330,7 +330,7 @@ function vInput() {
       '<div class="q">打たずに決着</div><div class="g4"><button class="k" data-now="HBP">デッドボール</button><button class="k" data-now="IBB">敬遠</button><button class="k" data-now="KWP">振り逃げ</button><button class="k" data-now="CI">打撃妨害</button></div>' +
       '<div class="q">ランナー<small>' + (on ? 'けん制死・盗塁死は上の塁（ひし形）を押す' : 'ランナーが出ると使えます') + '</small></div><div class="g4"><button class="k" data-steal ' + dis + '>盗塁</button><button class="k" data-all="WP" ' + dis + '>暴投<small>ワイルドピッチ</small></button><button class="k" data-all="PB" ' + dis + '>パスボール</button><button class="k" data-all="BK" ' + dis + '>ボーク</button></div>' +
       '<div class="tools"><button data-undo ' + (E.H.length ? '' : 'disabled') + '>1つ戻す</button><button data-subsheet>選手交代</button><button data-endgame>試合を終了する</button></div>' +
-      '<p class="hint">ヒットのときランナーは自動で進みます。実際と違うときは、上の塁を押して進める・戻す・アウトにできます。代打・代走・守備の交代は「選手交代」か、上のバッター名・ピッチャー名を押して行えます。</p>';
+      '<p class="hint">ヒットのときランナーは自動で進みます。実際と違うときは、上の塁を押して進める・戻す・アウトにできます。代打・代走・守備の交代は「選手交代」か、上のバッター名・ピッチャー名を押して行えます。</p><button class="lnk" data-delgame="' + A.live.id + '">この試合の記録を取りやめて削除する</button>';
   }
   h += '<h2>記録の流れ<small>直近8件</small></h2><ul class="log">' + g.log.slice(0, 8).map((x) => '<li><span>' + x[0] + '</span>' + esc(x[1]) + '</li>').join('') + '</ul>';
   return h;
@@ -416,7 +416,8 @@ function vBook() {
   h += '</table></div>';
   const sl = (g.subs || []); if (sl.length) h += '<h2>選手交代・守備変更<small>' + sl.length + '件</small></h2><ul class="log">' + sl.map((e) => '<li><span>' + e.inn + '回' + (e.half ? '裏' : '表') + '</span>' + esc(E.subText(e)) + '</li>').join('') + '</ul>';
   h += pitchSection(g, t, names, c.live);
-  return h + '<div class="legend"><span>' + mk('B') + 'ボール</span><span>' + mk('C') + '見逃し</span><span>' + mk('S') + '空振り</span><span>' + mk('F') + 'ファウル</span><span>' + mk('X') + '打った</span><span>ゴ6-3＝ショートゴロ</span><span>直7＝レフトへのライナー</span><span>盗・暴・逸・ボ＝進塁の理由</span><span>Ⅰ Ⅱ Ⅲ＝アウトの順</span><span>右下の ⁄⁄ ＝その回の最後の打者</span><span>赤＝ヒットと得点</span></div>';
+  const delBtn = isEd() ? '<button class="btn ghost del" data-delgame="' + c.meta.id + '">この試合を削除する</button>' : '';
+  return h + '<div class="legend"><span>' + mk('B') + 'ボール</span><span>' + mk('C') + '見逃し</span><span>' + mk('S') + '空振り</span><span>' + mk('F') + 'ファウル</span><span>' + mk('X') + '打った</span><span>ゴ6-3＝ショートゴロ</span><span>直7＝レフトへのライナー</span><span>盗・暴・逸・ボ＝進塁の理由</span><span>Ⅰ Ⅱ Ⅲ＝アウトの順</span><span>右下の ⁄⁄ ＝その回の最後の打者</span><span>赤＝ヒットと得点</span></div>' + delBtn;
 }
 function cellSheet(k) {
   const c = bookCtx(); if (!c || !c.g) return; const x = c.g.pa[k]; let b = 0, s = 0, ex = '';
@@ -486,8 +487,12 @@ function gameSheet(id, confirmDel) {
   const pk = Object.keys(g.pitch || {});
   h += '</table></div>' + (pk.length ? '<div class="sl">投手の球数</div><div class="kv" style="grid-template-columns:repeat(' + Math.min(4, pk.length) + ',1fr)">' + pk.map((n) => '<div><b>' + g.pitch[n] + '</b><small>' + esc(n) + '</small></div>').join('') + '</div>' : '') +
     (seeLive() ? '<div class="tools"><button data-openbook="' + g.id + '">この試合のスコアブックを開く</button></div>' : '');
-  if (isEd()) h += confirmDel ? '<button class="btn danger" data-delgame2="' + g.id + '">本当に削除する（元に戻せません）</button>' : '<button class="lnk" data-delgame="' + g.id + '">この試合を削除</button>';
+  if (isEd()) h += '<button class="btn ghost del" data-delgame="' + g.id + '">この試合を削除する</button>';
   openSheet(h, 'game' + id);
+}
+function delSheet(id) {
+  const g = A.games.find((x) => x.id === id); if (!g) return; const live = g.status === 'live', sc = live && E.G ? liveScore() : [g.us, g.them];
+  openSheet('<h3>この試合を削除しますか？' + X + '</h3><div class="pl"><div class="no">' + sc[0] + ' - ' + sc[1] + '</div><div><h4>対 ' + esc(g.opponent || '相手チーム') + '</h4><p>' + (live ? '記録中' : esc(g.played_on.replace(/-/g, '/'))) + '・' + esc(g.kind) + '</p></div></div><p class="hint" style="margin-top:12px">スコアブックと、この試合の打撃成績（年度の成績に入っている分）が消えます。<b style="color:var(--red)">削除すると元に戻せません。</b>選手や打順はそのまま残ります。</p><button class="btn danger" data-delgame2="' + g.id + '">削除する</button><button class="btn ghost" data-close>やめる</button>');
 }
 
 /* ---------- ボード・選手 ---------- */
@@ -753,8 +758,8 @@ document.addEventListener('click', (e) => {
   }
   else if ('endgame' in d) { openSheet('<h3>試合を終了しますか？' + X + '</h3><p class="hint" style="margin:0">' + esc(A.team.name) + ' ' + E.total(1) + ' - ' + E.total(0) + ' ' + esc(g.opp || '相手チーム') + '　終了すると、成績とスコアブックが確定して保存されます。</p><button class="btn" data-endgame2>終了して保存する</button><button class="btn ghost" data-close>記録を続ける</button>'); return; }
   else if ('endgame2' in d) { const id = A.live.id; act(async () => { clearTimeout(saveT); dirty = true; await flush({ status: 'final' }); E.setG(null); A.live = null; bookGame = id; view = 'book'; closeSheet(); }, '試合を保存しました'); return; }
-  else if (d.delgame) { gameSheet(d.delgame, true); return; }
-  else if (d.delgame2) { const id = d.delgame2; act(async () => { await db.deleteGame(id); A.games = A.games.filter((x) => x.id !== id); A.lines = A.lines.filter((l) => l.game_id !== id); delete A.states[id]; if (bookGame === id) bookGame = null; closeSheet(); }, '試合を削除しました'); return; }
+  else if (d.delgame) { delSheet(d.delgame); return; }
+  else if (d.delgame2) { const id = d.delgame2; act(async () => { clearTimeout(saveT); for (let k = 0; savingNow && k < 50; k++) await new Promise((r) => setTimeout(r, 100)); if (A.live && A.live.id === id) { dirty = false; A.saving = 'ok'; A.live = null; E.setG(null); pending = null; boardTeam = 1; try { localStorage.removeItem('toda:g:' + id); } catch (_) { /* 無視 */ } } await db.deleteGame(id); A.games = A.games.filter((x) => x.id !== id); A.lines = A.lines.filter((l) => l.game_id !== id); delete A.states[id]; if (bookGame === id) bookGame = null; closeSheet(); }, '試合を削除しました'); return; }
   // ---- ボード・選手 ----
   else if (d.slot) { rosterSheet(+d.slot); return; }
   else if (d.assign) {

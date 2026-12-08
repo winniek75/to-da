@@ -281,3 +281,4 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .chips button.was{border-style:dashed;border-color:var(--ink)}
 .alert.pdg b{display:block;margin-bottom:2px}.alert.pdg .chips{margin-top:8px}
 .alert.pdg .chips button{color:var(--ink)}
+.btn.ghost.del{color:var(--red);border-color:#cc3a2b55;margin-top:22px}
