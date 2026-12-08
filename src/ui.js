@@ -450,8 +450,8 @@ function shareSheet() {
   let h = '<h3>共有設定' + X + '</h3><div class="sl">メンバーと役割</div>';
   A.members.forEach((m) => {
     const pl = E.byId(m.player_id), self = m.user_id === A.user.id;
-    h += '<div class="trow"><span>' + esc(m.display_name || 'メンバー') + (self ? '（あなた）' : '') + '<small>' + (m.role === 'viewer' ? '見るだけ' + (pl ? '・' + esc(pl.name) + ' さんの家庭' : '') : '記録・オーダー・選手情報を変更できます') + '</small></span>' +
-      (m.role === 'admin' || !admin ? '<span class="rolebtn ' + (m.role !== 'viewer' ? 'ed' : '') + '" style="flex:none">' + ROLE_L[m.role] + '</span>' : '<button class="rolebtn ' + (m.role === 'editor' ? 'ed' : '') + '" data-mrole="' + m.user_id + '">' + ROLE_L[m.role] + '</button><button class="rolebtn" data-mdel="' + m.user_id + '" aria-label="メンバーから外す">外す</button>') + '</div>';
+    h += '<div class="trow"><span>' + esc(m.display_name === '管理者' ? 'チームを作った人' : m.display_name || 'メンバー') + (self ? '（あなた）' : '') + '<small>' + (m.role === 'viewer' ? '見るだけ' + (pl ? '・' + esc(pl.name) + ' さんの家庭' : '') : '記録・オーダー・選手情報を変更できます') + '</small></span>' +
+      '<span class="rolebtn ' + (m.role !== 'viewer' ? 'ed' : '') + '" style="flex:none">' + ROLE_L[m.role] + '</span>' + (admin ? '<button class="rolebtn" data-member="' + m.user_id + '">変更</button>' : '') + '</div>';
   });
   h += '<div class="sl">招待コード（30日間有効・何人でも使えます）</div>';
   A.invites.forEach((v) => { const pl = E.byId(v.player_id); h += '<div class="trow"><span><span class="code">' + esc(v.code) + '</span><small>' + ROLE_L[v.role] + 'として参加' + (pl ? '・' + esc(pl.name) + ' さんにひも付け' : '') + '</small></span><button class="rolebtn" data-copy="' + esc(v.code) + '">コピー</button><button class="rolebtn" data-invdel="' + esc(v.code) + '">削除</button></div>'; });
@@ -462,6 +462,22 @@ function shareSheet() {
   [['live', '試合の速報とスコアブック', '試合中の経過と、過去の試合の記録'], ['photo', '選手の写真', ''], ['skill', 'スキル評価', 'コーチがつけた5段階評価'], ['memo', 'コーチメモ', '指導用のメモ']].forEach((x) => { h += '<div class="trow"><span>' + x[1] + (x[2] ? '<small>' + x[2] + '</small>' : '') + '</span><button class="sw" role="switch" aria-checked="' + !!PERM()[x[0]] + '" data-perm="' + x[0] + '" aria-label="' + x[1] + '"></button></div>'; });
   h += '<div class="trow" style="display:block"><span>個人成績</span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pstats="' + x[0] + '" aria-pressed="' + (PERM().stats === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div><p class="hint">右上の「閲覧」に切り替えると、閲覧アカウントからの見え方を確認できます。</p>';
   openSheet(h, 'share');
+}
+function memberSheet(uid, cf) {
+  const m = A.members.find((x) => x.user_id === uid); if (!m) return;
+  const self = uid === A.user.id, admins = A.members.filter((x) => x.role === 'admin').length;
+  let h = '<h3>' + esc(m.display_name === '管理者' ? 'チームを作った人' : m.display_name || 'メンバー') + (self ? '（あなた）' : '') + X + '</h3>';
+  if (m.role === 'admin') {
+    if (!self) h += '<p class="hint" style="margin:0">この人は管理者です。管理者をおりる操作は、本人だけができます。</p>';
+    else if (admins < 2) h += '<p class="hint" style="margin:0">管理者を引き継ぐには、先に引き継ぐ相手を「管理者にする」で管理者にしてください。そのあと、ここで自分が管理者をおりられます。</p>';
+    else h += cf === 'down' ? '<button class="btn danger" data-mset="' + uid + ',editor">本当に管理者をおりる</button>' : '<button class="btn ghost" data-member="' + uid + '" data-cf="down">管理者をおりて編集者になる</button>';
+  } else {
+    h += '<div class="sl">役割</div><div class="chips">' + [['viewer', '閲覧（見るだけ）'], ['editor', '編集（記録・変更できる）']].map((x) => '<button data-mset="' + uid + ',' + x[0] + '" aria-pressed="' + (m.role === x[0]) + '">' + x[1] + '</button>').join('') + '</div>' +
+      '<label class="fld2">ひも付ける選手（保護者の場合）<select data-mplayer="' + uid + '"><option value="">なし</option>' + E.PLAYERS.map((p) => '<option value="' + p.id + '"' + (m.player_id === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></label>' +
+      (cf === 'admin' ? '<button class="btn danger" data-mset="' + uid + ',admin">本当に管理者にする</button><p class="hint">管理者は、メンバーの役割変更・招待・チーム名の変更ができます。管理者をおりられるのは本人だけです。</p>' : '<button class="btn ghost" data-member="' + uid + '" data-cf="admin">管理者にする（引き継ぎ）</button>') +
+      (cf === 'del' ? '<button class="btn danger" data-mdel="' + uid + '">本当にメンバーから外す</button>' : '<button class="lnk" data-member="' + uid + '" data-cf="del">メンバーから外す</button>');
+  }
+  openSheet(h + '<button class="btn ghost" data-share>共有設定にもどる</button>', 'member' + uid);
 }
 function menuSheet() {
   let h = '<h3>メニュー' + X + '</h3><div class="sl">チーム</div>';
@@ -487,7 +503,7 @@ function render() {
 }
 
 /* ---------- 操作 ---------- */
-const EDIT = ['pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'mrole', 'mdel', 'invdel', 'newinvite', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'endgame', 'endgame2', 'delgame', 'delgame2'];
+const EDIT = ['pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'endgame', 'endgame2', 'delgame', 'delgame2'];
 document.addEventListener('click', (e) => {
   if (e.target.id === 'sheet') { closeSheet(); return; }
   const t = e.target.closest('button'); if (!t || t.disabled) return; const d = t.dataset, g = E.G;
@@ -568,8 +584,16 @@ document.addEventListener('click', (e) => {
   else if (d.pstats) { const p = Object.assign({}, PERM(), { stats: d.pstats }); A.team.perm = p; shareSheet(); db.updateTeam(A.team.id, { perm: p }).catch((er) => toast(er.message)); return; }
   else if ('newinvite' in d) { const f = form; act(async () => { const v = await db.createInvite(A.team.id, { role: f.role, player_id: f.pid || null }); A.invites.push(v); shareSheet(); }, '招待コードを作りました'); return; }
   else if (d.invdel) { const c = d.invdel; act(async () => { await db.deleteInvite(c); A.invites = A.invites.filter((x) => x.code !== c); shareSheet(); }); return; }
-  else if (d.mrole) { const m = A.members.find((x) => x.user_id === d.mrole), nr = m.role === 'editor' ? 'viewer' : 'editor'; act(async () => { await db.updateMember(A.team.id, m.user_id, { role: nr }); m.role = nr; shareSheet(); }); return; }
-  else if (d.mdel) { const u = d.mdel; act(async () => { await db.removeMember(A.team.id, u); A.members = A.members.filter((x) => x.user_id !== u); shareSheet(); }, 'メンバーから外しました'); return; }
+  else if (d.member) { memberSheet(d.member, d.cf); return; }
+  else if (d.mset) {
+    const a = d.mset.split(','), m = A.members.find((x) => x.user_id === a[0]), nr = a[1]; if (!m || m.role === nr) return;
+    act(async () => {
+      await db.updateMember(A.team.id, m.user_id, { role: nr }); m.role = nr;
+      if (m.user_id === A.user.id) { A.role = nr; A.teams.forEach((x) => { if (x.team.id === A.team.id) x.role = nr; }); }
+      if (A.role === 'admin') memberSheet(m.user_id); else { form = null; shareSheet(); }
+    }, nr === 'admin' ? '管理者にしました' : '役割を変更しました'); return;
+  }
+  else if (d.mdel) { const u = d.mdel; act(async () => { await db.removeMember(A.team.id, u); A.members = A.members.filter((x) => x.user_id !== u); form = null; shareSheet(); }, 'メンバーから外しました'); return; }
   else return;
   if (rec) touch();
   render();
@@ -604,6 +628,7 @@ document.addEventListener('input', (e) => {
   const k = e.target.dataset && e.target.dataset.f; if (k && form) form[k] = e.target.value;
 });
 document.addEventListener('change', (e) => {
+  if (e.target.dataset && e.target.dataset.mplayer && A.role === 'admin') { const m = A.members.find((x) => x.user_id === e.target.dataset.mplayer), v = e.target.value || null; if (m) act(async () => { await db.updateMember(A.team.id, m.user_id, { player_id: v }); m.player_id = v; memberSheet(m.user_id); }, 'ひも付けを変更しました'); return; }
   if (e.target.id !== 'photo' || !e.target.files[0] || !isEd()) return;
   const pid = e.target.dataset.pid, ros = e.target.dataset.roster, fr = new FileReader();
   const done = (u) => act(async () => { await db.setPhoto(A.team.id, pid, u); E.byId(pid).photo = u; if (ros) rosterSheet(+ros); else playerSheet(pid); }, '写真を保存しました');
