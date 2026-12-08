@@ -1,6 +1,8 @@
 // 記録エンジン：画面にもデータベースにも依存しない、試合の状態計算だけを行う
-export const POS = { 1: '投', 2: '捕', 3: '一', 4: '二', 5: '三', 6: '遊', 7: '左', 8: '中', 9: '右' };
-export const POSL = { 1: 'ピッチャー', 2: 'キャッチャー', 3: 'ファースト', 4: 'セカンド', 5: 'サード', 6: 'ショート', 7: 'レフト', 8: 'センター', 9: 'ライト' };
+// 78=左中間、89=右中間（打球方向だけに使う。守備位置としては使わない）
+export const POS = { 1: '投', 2: '捕', 3: '一', 4: '二', 5: '三', 6: '遊', 7: '左', 8: '中', 9: '右', 78: '左中', 89: '右中' };
+export const POSL = { 1: 'ピッチャー', 2: 'キャッチャー', 3: 'ファースト', 4: 'セカンド', 5: 'サード', 6: 'ショート', 7: 'レフト', 8: 'センター', 9: 'ライト', 78: '左中間', 89: '右中間' };
+export const seqText = (seq) => seq.map((q) => (q > 9 ? POS[q] : q)).join('-');
 export const BT = { G: ['ゴ', 'ゴロ'], F: ['飛', 'フライ'], L: ['直', 'ライナー'], B: ['バ', 'バント'] };
 export const CODE = { '1B': ['安', 'ヒット'], '2B': ['二', '二塁打'], '3B': ['三', '三塁打'], 'HR': ['本', 'ホームラン'], 'E': ['失', 'エラーで出塁'], 'FC': ['野選', '野選'], 'BB': ['四', 'フォアボール'], 'IBB': ['敬遠', '敬遠'], 'HBP': ['死', 'デッドボール'], 'KWP': ['振逃', '振り逃げ'], 'CI': ['打妨', '打撃妨害'], 'K': ['K', '三振'], 'OUT': ['ア', 'アウト'], 'SAC': ['犠打', '送りバント'], 'SF': ['犠飛', '犠牲フライ'], 'DP': ['併殺', 'ダブルプレー'], 'OTHR': ['他', 'その他（出塁）'], 'OTHO': ['他', 'その他（アウト）'] };
 export const WHY = { SB: ['盗', '盗塁'], WP: ['暴', '暴投'], PB: ['逸', 'パスボール'], BK: ['ボ', 'ボーク'], ADV: ['', '進塁'], CS: ['盗死', '盗塁死'], PO: ['牽', 'けん制死'], RO: ['走死', '走塁死'], FC: ['封', '封殺'], DP: ['併', '併殺'] };
@@ -36,16 +38,17 @@ export function batter(t, i, lineup) {
     const p = byId((lineup || LINEUP)[i].pid);
     return { pid: p ? p.id : null, name: p ? p.name : (i + 1) + '番（未設定）' };
   }
-  return { pid: null, name: '相手' + (i + 1) + '番' };
+  const o = G && G.opl && G.opl[i];
+  return { pid: null, name: o && o.n ? o.n : '相手' + (i + 1) + '番' };
 }
 export function pitcherName(t) {
   if (t === 1) { const s = LINEUP.find((x) => x.pos === 1); const p = s && byId(s.pid); return p ? p.name : '投手（未設定）'; }
-  return '相手投手';
+  return (G && G.opP) || '相手投手';
 }
 
 export function newGame(opt) {
   opt = opt || {};
-  G = { v: 1, rev: 0, opp: opt.opp || '', first: opt.first ? 1 : 0, inn: 1, half: 0, outs: 0, b: 0, s: 0, bases: [null, null, null], score: [[], []], hits: [0, 0], errs: [0, 0], bat: [0, 0], pa: [], pcBy: [{}, {}], seq: [], log: [] };
+  G = { v: 1, rev: 0, opp: opt.opp || '', first: opt.first ? 1 : 0, inn: 1, half: 0, outs: 0, b: 0, s: 0, bases: [null, null, null], score: [[], []], hits: [0, 0], errs: [0, 0], bat: [0, 0], pa: [], pcBy: [{}, {}], seq: [], log: [], subs: [], opP: opt.opP || '', opl: opt.opl || [0, 1, 2, 3, 4, 5, 6, 7, 8].map(() => ({ n: '', no: '' })) };
   G.score[batTeam()][0] = 0;
   H = [];
   return G;
@@ -77,9 +80,33 @@ export function desc(x) {
   if (x.code === 'OUT') s = (x.bt ? BT[x.bt][1] : '') + 'アウト';
   else if (x.code === 'K') s = '三振（' + (x.kk === 'C' ? '見逃し' : '空振り') + '）';
   else s = CODE[x.code][1] + (x.bt && x.code !== 'SAC' && x.code !== 'SF' ? '・' + BT[x.bt][1] : '');
-  if (x.seq.length === 1) s += '（' + POSL[x.seq[0]] + '）'; else if (x.seq.length) s += '（' + x.seq.join('-') + '）';
+  if (x.seq.length === 1) s += '（' + POSL[x.seq[0]] + '）'; else if (x.seq.length) s += '（' + seqText(x.seq) + '）';
   if (x.note) s += '　※' + x.note;
   return s;
+}
+// 打球のときの走者の動き。map は {塁(0=一塁): 行き先}。行き先は 1〜3=その塁、4=ホームイン、0=アウト
+export const RUNC = { '1B': 1, '2B': 1, '3B': 1, E: 1, OUT: 1, SAC: 1, SF: 1 };
+export function defaultRunners(code) {
+  const m = {};
+  for (let b = 0; b < 3; b++) {
+    if (G.bases[b] == null) continue; let d = b + 1;
+    if (HITN[code]) d = Math.min(4, b + 1 + HITN[code]);
+    else if (code === 'E' || (code === 'SAC' && G.outs < 2)) d = Math.min(4, b + 2);
+    else if (code === 'SF' && G.outs < 2 && b === 2) d = 4;
+    m[b] = d;
+  }
+  return m;
+}
+export function checkRunners(code, map) {
+  const bb = HITN[code] ? HITN[code] : code === 'E' ? 1 : 0, ahead = [];
+  for (let b = 2; b >= 0; b--) {
+    if (G.bases[b] == null) continue; const d = map[b] == null ? b + 1 : +map[b];
+    if (d !== 0 && d < b + 1) return '走者は元の塁より前には戻れません。';
+    for (const a of ahead) { if (a >= 1 && a <= 3 && (d === 4 || (d >= 1 && d >= a))) return '前の走者を追い越すか、同じ塁に2人いる形になっています。'; }
+    ahead.push(d);
+  }
+  if (bb >= 1 && bb <= 3) for (const a of ahead) if (a >= 1 && a <= 3 && bb >= a) return '打者と走者が同じ塁、または追い越す形になっています。';
+  return null;
 }
 function finish(o) {
   const t = batTeam(), i = G.bat[t], who = batter(t, i), lab = innLabel(), code = o.code;
@@ -97,10 +124,19 @@ function finish(o) {
   };
   const out1 = () => { G.outs++; rec.outNo = G.outs; };
   const rOut = (b) => { const r = G.bases[b]; if (r == null) return; G.bases[b] = null; G.outs++; G.pa[r].rout = { why: code, no: G.outs }; };
-  if (HITN[code]) { G.hits[t]++; adv(HITN[code], true); put(HITN[code]); }
-  else if (code === 'E') { G.errs[1 - t]++; adv(1, false); put(1); }
+  const custom = RUNC[code] && o.runners ? o.runners : null;
+  const moveAll = (credit) => { // 入力された行き先どおりに走者を動かす（先の走者から）
+    for (let b = 2; b >= 0; b--) {
+      const r = G.bases[b]; if (r == null) continue; const d = custom[b] == null ? b + 1 : +custom[b];
+      if (d === b + 1) continue; G.bases[b] = null;
+      if (d === 4) run(r, credit); else if (d === 0) { G.outs++; G.pa[r].rout = { why: 'RO', no: G.outs }; } else { G.bases[d - 1] = r; G.pa[r].reached = d; }
+    }
+  };
+  if (HITN[code]) { G.hits[t]++; if (custom) moveAll(true); else adv(HITN[code], true); put(HITN[code]); }
+  else if (code === 'E') { G.errs[1 - t]++; if (custom) moveAll(false); else adv(1, false); put(1); }
   else if (code === 'BB' || code === 'IBB' || code === 'HBP' || code === 'CI' || code === 'KWP' || code === 'OTHR') { force(); put(1); }
   else if (code === 'FC') { const fo = o.outs && o.outs.length ? o.outs : defaultDP(); if (fo[0] !== 'B') rOut(fo[0]); force(); put(1); }
+  else if (custom && (code === 'OUT' || code === 'SAC' || code === 'SF')) { if (G.outs < 2) moveAll(true); out1(); }
   else if (code === 'SAC') { if (G.outs < 2) adv(1, true); out1(); }
   else if (code === 'SF') { if (G.outs < 2 && G.bases[2] != null) { const r3 = G.bases[2]; G.bases[2] = null; run(r3, true); } out1(); }
   else if (code === 'DP') { const os = o.outs && o.outs.length ? o.outs : defaultDP(); let bo = false; os.forEach((x) => { if (x === 'B') bo = true; else rOut(x); }); if (bo) out1(); else { force(); put(1); } }
@@ -132,6 +168,17 @@ export function runnerBack(b) {
   const r = G.bases[b]; if (r == null || b === 0 || G.bases[b - 1] != null) return; save();
   G.bases[b] = null; G.bases[b - 1] = r; G.pa[r].reached = b; G.pa[r].adv.pop();
   G.log.unshift([innLabel(), G.pa[r].name + '　' + b + '塁に戻す（修正）']);
+}
+// 選手交代・守備変更の記録
+export function recordSub(ev) {
+  if (!G) return; if (!G.subs) G.subs = [];
+  const e = Object.assign({ inn: G.inn, half: G.half }, ev); G.subs.push(e);
+  G.log.unshift([innLabel(), subText(e)]);
+}
+export function subText(e) {
+  const who = e.t === 0 ? '相手　' : '';
+  if (e.kind === 'pos') return who + '守備変更　' + e.name + '（' + POSL[e.from] + '→' + POSL[e.to] + '）';
+  return who + '選手交代　' + (e.i + 1) + '番　' + (e.out || '—') + ' → ' + e.name + (e.pos ? '（' + POSL[e.pos] + '）' : '');
 }
 export function total(t, g) { g = g || G; let s = 0; for (let i = 0; i < g.score[t].length; i++) s += g.score[t][i] || 0; return s; }
 export function zeroLine() { return { pa: 0, ab: 0, h: 0, rbi: 0, run: 0, bb: 0, k: 0, sb: 0 }; }

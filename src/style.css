@@ -235,3 +235,13 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .tsk{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;flex:1;font:700 15px var(--num);font-stretch:80%}
 .ovb{position:absolute;top:-4px;left:10px;font:800 11px/1 var(--num);background:var(--card);color:var(--ink);border-radius:2px;padding:2px 4px}
 .bn.ovc{min-width:30px}
+.pick button.gap{width:40px;height:36px;font-size:12px;background:#fffefbcc;border:1px dashed #17191a}
+.pick button.gap.sel{background:var(--ink);border-style:solid}
+.rn{padding:8px 0;border-bottom:1px solid var(--line)}.rn b{display:block;font-size:13px;margin-bottom:6px}
+.rn .chips button{padding:7px 12px}
+.sb2{font-size:12px;font-weight:700;color:var(--field);margin-top:2px}.sb2 small{margin-left:4px}
+.opl{display:grid;gap:6px;margin-top:6px}
+.opl div{display:grid;grid-template-columns:24px 1fr 84px;gap:6px;align-items:center}
+.opl i{font:800 16px var(--num);font-style:normal;text-align:center}
+.opl input{border:1px solid var(--line);border-radius:4px;padding:9px 10px;background:var(--card);font-size:16px;min-width:0}
+.tools{flex-wrap:wrap}

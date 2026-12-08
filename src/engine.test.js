@@ -66,3 +66,33 @@ test('保存した状態から再開できる', () => {
   const saved = JSON.parse(JSON.stringify(E.G)); E.newGame({}); E.setG(saved);
   E.play({ code: '2B', bt: 'G', seq: [9] }); assert.equal(E.total(0), 1); assert.equal(E.G.pa.length, 2);
 });
+
+test('走者の行き先を指定：二塁走者は生還、一塁走者は三塁で止まる', () => {
+  roster(); E.newGame({ first: 1 });
+  E.play({ code: '1B', bt: 'G', seq: [8] }); E.play({ code: '1B', bt: 'G', seq: [7] });
+  assert.deepEqual(E.defaultRunners('1B'), { 0: 2, 1: 3 });
+  assert.equal(E.checkRunners('1B', { 0: 2, 1: 4 }), null);
+  assert.match(E.checkRunners('1B', { 0: 3, 1: 3 }), /同じ塁/);
+  assert.match(E.checkRunners('1B', { 0: 4, 1: 3 }), /追い越/);
+  assert.match(E.checkRunners('2B', { 0: 2, 1: 4 }), /打者/);
+  E.play({ code: '1B', bt: 'L', seq: [89], runners: { 0: 3, 1: 4 } });
+  assert.equal(E.total(1), 1); assert.deepEqual(E.G.bases.map((x) => x != null), [true, false, true]);
+  assert.equal(E.G.pa[2].rbi, 1); assert.equal(E.G.pa[0].reached, 4); assert.equal(E.G.pa[1].reached, 3);
+  assert.match(E.G.log[0][1], /右中間/); assert.equal(E.seqText([89]), '右中'); assert.equal(E.seqText([6, 4, 3]), '6-4-3');
+  // 外野フライで三塁走者だけ生還（タッチアップ）、一塁走者はそのまま
+  E.play({ code: 'OUT', bt: 'F', seq: [9], runners: { 0: 1, 2: 4 } });
+  assert.equal(E.total(1), 2); assert.equal(E.G.outs, 1); assert.deepEqual(E.G.bases.map((x) => x != null), [true, false, false]);
+  // ヒットで一塁走者が三塁を狙ってアウト
+  E.play({ code: '1B', bt: 'G', seq: [9], runners: { 0: 0 } });
+  assert.equal(E.G.outs, 2); assert.equal(E.G.pa[2].rout.why, 'RO'); assert.deepEqual(E.G.bases.map((x) => x != null), [true, false, false]);
+});
+
+test('相手選手の名前・選手交代の記録', () => {
+  roster(); E.newGame({ first: 0, opl: [{ n: '田所', no: '6' }] });
+  assert.equal(E.batter(0, 0).name, '田所'); assert.equal(E.batter(0, 1).name, '相手2番');
+  E.play({ code: '1B', bt: 'G', seq: [78] }); assert.equal(E.G.pa[0].name, '田所');
+  E.G.opP = '佐伯'; assert.equal(E.pitcherName(0), '佐伯');
+  E.recordSub({ kind: 'sub', t: 1, i: 6, out: '選手7', name: '選手10', pid: 'p10', pos: 7 });
+  E.recordSub({ kind: 'pos', t: 1, name: '選手1', from: 1, to: 5 });
+  assert.equal(E.G.subs.length, 2); assert.match(E.G.log[1][1], /選手交代　7番　選手7 → 選手10（レフト）/); assert.match(E.G.log[0][1], /守備変更　選手1（ピッチャー→サード）/);
+});
