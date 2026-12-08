@@ -254,14 +254,19 @@ export function pitchTable(g, team) {
   g = g || G; const out = {}, order = [];
   const row = (name) => { if (!out[name]) { out[name] = {}; order.push(name); } return out[name]; };
   const cell = (name, inn) => { const r = row(name); return r[inn] || (r[inn] = { p: 0, s: 0, b: 0, bf: 0, h: 0, k: 0, bb: 0, r: 0 }); };
-  const names = Object.keys((g.pcBy && g.pcBy[team]) || {}), fallback = names.length === 1 ? names[0] : (team === 1 ? '投手' : '相手投手');
-  if (g.pin && g.pin[team]) Object.keys(g.pin[team]).forEach((n) => { Object.keys(g.pin[team][n]).forEach((inn) => { const c = cell(n, +inn), v = g.pin[team][n][inn]; c.p += v[0]; c.s += v[1]; c.b += v[2]; }); });
+  const pc = (g.pcBy && g.pcBy[team]) || {}, names = Object.keys(pc), pin = (g.pin && g.pin[team]) || {}, fallback = names.length === 1 ? names[0] : (team === 1 ? '投手' : '相手投手');
+  // 回ごとの球数が残っていない分（以前の形式や、試合の途中でアプリが新しくなった場合）は、投手ごとの合計との差から割り当てる
+  const rest = {}; names.forEach((n) => { let used = 0; Object.keys(pin[n] || {}).forEach((k) => { used += pin[n][k][0]; }); rest[n] = pc[n] - used; });
+  const oldName = () => names.find((n) => rest[n] > 0) || fallback;
+  Object.keys(pin).forEach((n) => { Object.keys(pin[n]).forEach((inn) => { const c = cell(n, +inn), v = pin[n][inn]; c.p += v[0]; c.s += v[1]; c.b += v[2]; }); });
   g.pa.forEach((x) => {
-    if (x.t !== 1 - team) return; const c = cell(x.pn || fallback, x.inn);
-    if (!g.pin) { c.p += x.pit.length; x.pit.forEach((k) => { if (k === 'B' || k === 'D') c.b++; else c.s++; }); } // 以前の記録は打席の記録から数える
+    if (x.t !== 1 - team) return; let name = x.pn;
+    if (!name) { name = oldName(); const c0 = cell(name, x.inn); c0.p += x.pit.length; x.pit.forEach((k) => { if (k === 'B' || k === 'D') c0.b++; else c0.s++; }); if (rest[name] != null) rest[name] -= x.pit.length; }
+    const c = cell(name, x.inn);
     c.bf++; if (HITN[x.code]) c.h++; if (x.code === 'K' || x.code === 'KWP') c.k++; if ({ BB: 1, IBB: 1, HBP: 1 }[x.code]) c.bb++; if (x.scored) c.r++;
   });
-  return order.map((name) => {
+  const first = (n) => Math.min(...Object.keys(out[n]).map(Number));
+  return order.map((name, ix) => ({ name, ix })).sort((u, v) => first(u.name) - first(v.name) || u.ix - v.ix).map(({ name }) => {
     const inns = out[name], tot = { p: 0, s: 0, b: 0, bf: 0, h: 0, k: 0, bb: 0, r: 0 };
     Object.keys(inns).forEach((i) => { Object.keys(tot).forEach((k) => { tot[k] += inns[i][k]; }); });
     return { name, inns, tot };

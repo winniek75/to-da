@@ -186,3 +186,13 @@ test('代打・代走で出た選手の守備位置', () => {
   E.G.opl[2] = { n: '田中', no: '', pos: 4 }; E.subIn(0, 2, { n: '鈴木' }, 'PH');
   assert.deepEqual(E.pendList(0), [2]); assert.ok(E.swapPos(0, 2, 4)); assert.deepEqual(E.pendList(0), []);
 });
+
+test('投球の集計：試合の途中から回ごとの記録が始まった試合でも、先に投げた投手が出る', () => {
+  const pa = (inn, pit, pn, code) => ({ t: 0, i: 0, inn, code: code || 'OUT', pit: pit.split(''), pn, scored: false });
+  const g = { pcBy: [{}, { B投手: 18, A投手: 13 }], pin: [{}, { B投手: { 2: [9, 9, 0], 3: [9, 9, 0] } }],
+    pa: [pa(1, 'BSSX'), pa(1, 'SSS', undefined, 'K'), pa(1, 'BBSSFX'), pa(2, 'SSS', 'B投手', 'K'), pa(2, 'SSS', 'B投手', 'K'), pa(2, 'SSS', 'B投手', 'K'), pa(3, 'SSSSSSSSS', 'B投手', 'K')] };
+  const tb = E.pitchTable(g, 1);
+  assert.deepEqual(tb.map((x) => x.name), ['A投手', 'B投手']);
+  assert.equal(tb[0].tot.p, 13); assert.equal(tb[0].tot.bf, 3); assert.equal(tb[0].tot.k, 1); assert.equal(tb[0].inns[1].b, 3);
+  assert.equal(tb[1].tot.p, 18); assert.equal(tb[1].tot.bf, 4);
+});
