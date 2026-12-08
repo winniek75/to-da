@@ -249,3 +249,21 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .st.pt td,.st.pt th{text-align:center;padding:6px 4px;min-width:26px}
 .st.pt td:first-child,.st.pt th:first-child{text-align:left;position:sticky;left:0;background:var(--paper);padding-right:8px}
 .st.pt .tt{font-weight:800;border-left:1px solid var(--line)}
+/* 相手チーム・選手交代 */
+.opl div{grid-template-columns:24px 64px 1fr 72px}
+.opl.ob div{grid-template-columns:24px 1fr 72px}
+.opl select{border:1px solid var(--line);border-radius:4px;padding:9px 4px;background:var(--card);font-size:15px;font-weight:700;min-width:0;color:inherit}
+.duel b button{font:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;text-decoration:underline dotted var(--mute);text-underline-offset:5px;display:block}
+.bk td.nm .nb{display:block;width:100%;text-align:left;font:inherit;white-space:nowrap}
+.rrow .on{font:800 20px/1 var(--num);font-stretch:80%;width:20px;text-align:center;flex:none}
+.rrow .pp{font-size:13px;font-weight:900;border:1px solid var(--ink);border-radius:2px;width:28px;height:28px;display:grid;place-items:center;flex:none}
+.log.hs li{align-items:baseline}
+.rl{font-size:11px;font-weight:800;border:1px solid var(--ink);border-radius:2px;padding:0 5px;margin-right:2px;white-space:nowrap}
+.rl.PH,.rl.PR{background:var(--red);border-color:var(--red);color:#fff}
+.chips.p9 button{padding:8px 0;width:44px}
+.seg.bt{display:flex;margin:14px 0 0}.seg.bt button{flex:1;padding:9px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gp{display:flex;align-items:center;padding:8px 4px 8px 20px}
+.gp .n{font:800 22px/1 var(--num);font-stretch:80%;width:22px;text-align:center}
+.spot.opp .av{font-size:15px}
+.chipb small{color:var(--mute);font-size:10px;font-weight:500;margin-left:2px}.chipb .num{font:800 14px var(--num);font-stretch:80%;margin-right:2px}
+.chipb[disabled]{opacity:1;cursor:default}

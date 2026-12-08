@@ -120,3 +120,50 @@ test('投球の集計：投手ごと・回ごと', () => {
   const old = JSON.parse(JSON.stringify(E.G)); delete old.pin; old.pa.forEach((x) => { delete x.pn; }); old.pcBy[1] = { '選手1': 13 };
   assert.equal(E.pitchTable(old, 1)[0].inns[1].p, 13);
 });
+
+test('打順からの交代：代打・代走・守備変更・相手の控え・取り消し', () => {
+  E.setPlayers([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => ({ id: 'p' + n, name: '選手' + n, no: n, pos: [1], sk: [] })));
+  E.setLineup([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n, i) => ({ pid: 'p' + n, pos: i + 1 })));
+  E.newGame({ opp: '相手', first: 1 });
+  // 1番がヒットで出塁 → 代走 p10 → 盗塁 → 2番の二塁打で生還
+  E.play({ code: '1B', bt: 'G', seq: [7] });
+  assert.equal(E.slotOnBase(1, 0), 0);
+  assert.ok(E.subIn(1, 0, { pid: 'p10' }, 'PR'));
+  assert.equal(E.LINEUP[0].pid, 'p10');
+  assert.equal(E.runnerName(E.G.pa[0]), '選手10');
+  E.runnerAdv(0, 'SB');
+  // 2番に代打 p11
+  assert.ok(E.subIn(1, 1, { pid: 'p11' }, 'PH'));
+  E.play({ code: '2B', bt: 'L', seq: [8] });
+  assert.equal(E.G.pa[1].pid, 'p11');
+  assert.deepEqual(E.line('p1'), { pa: 1, ab: 1, h: 1, rbi: 0, run: 0, bb: 0, k: 0, sb: 0 });
+  assert.deepEqual(E.line('p10'), { pa: 0, ab: 0, h: 0, rbi: 0, run: 1, bb: 0, k: 0, sb: 1 });
+  assert.equal(E.line('p11').rbi, 1);
+  assert.ok(E.allLines().some((l) => l.player_id === 'p10'));
+  assert.equal(E.G.subs.length, 2);
+  assert.match(E.subText(E.G.subs[0]), /^代走　1番　選手1 → 選手10$/);
+  assert.match(E.subText(E.G.subs[1]), /^代打　2番/);
+  // すでに打順にいる選手は入れられない
+  assert.equal(E.subIn(1, 2, { pid: 'p10' }, ''), false);
+  // 守備位置の入れ替え（3番=一塁 と 投手）
+  assert.ok(E.swapPos(1, 2, 1));
+  assert.equal(E.LINEUP[2].pos, 1); assert.equal(E.LINEUP[0].pos, 3);
+  assert.equal(E.pitcherName(1), '選手3');
+  // 取り消すと打順も戻る
+  E.undo();
+  assert.equal(E.LINEUP[2].pos, 3); assert.equal(E.G.subs.length, 2);
+  // 相手：守備位置・控え・交代
+  assert.equal(E.pitcherName(0), '相手投手');
+  E.G.opl[3] = { n: '山田', no: '1', pos: 0 }; E.G.opb = [{ n: '佐藤', no: '10' }];
+  assert.ok(E.swapPos(0, 3, 1));
+  assert.equal(E.pitcherName(0), '山田');
+  assert.ok(E.subIn(0, 3, { n: '佐藤', no: '10', b: 0 }, ''));
+  assert.equal(E.pitcherName(0), '佐藤');
+  assert.deepEqual(E.G.opb, [{ n: '山田', no: '1', used: 1 }]);
+  const h = E.slotHistory(E.G, 0, 3, '佐藤');
+  assert.equal(h[0].name, '山田'); assert.equal(h[1].move, true); assert.equal(h[2].name, '佐藤');
+  E.undo();
+  assert.equal(E.pitcherName(0), '山田'); assert.equal(E.G.opb.length, 1);
+  const h1 = E.slotHistory(E.G, 1, 0, '選手10');
+  assert.equal(h1[0].name, '選手1'); assert.equal(h1[1].role, 'PR');
+});

@@ -43,18 +43,22 @@ export function batter(t, i, lineup) {
 }
 export function pitcherName(t) {
   if (t === 1) { const s = LINEUP.find((x) => x.pos === 1); const p = s && byId(s.pid); return p ? p.name : '投手（未設定）'; }
-  return (G && G.opP) || '相手投手';
+  const o = G && G.opl && G.opl.find((x) => x.pos === 1 && x.n);
+  return o ? o.n : (G && G.opP) || '相手投手';
 }
 
 export function newGame(opt) {
   opt = opt || {};
-  G = { v: 1, rev: 0, opp: opt.opp || '', first: opt.first ? 1 : 0, inn: 1, half: 0, outs: 0, b: 0, s: 0, bases: [null, null, null], score: [[], []], hits: [0, 0], errs: [0, 0], bat: [0, 0], pa: [], pcBy: [{}, {}], seq: [], log: [], subs: [], opP: opt.opP || '', opl: opt.opl || [0, 1, 2, 3, 4, 5, 6, 7, 8].map(() => ({ n: '', no: '' })) };
+  G = { v: 1, rev: 0, opp: opt.opp || '', first: opt.first ? 1 : 0, inn: 1, half: 0, outs: 0, b: 0, s: 0, bases: [null, null, null], score: [[], []], hits: [0, 0], errs: [0, 0], bat: [0, 0], pa: [], pcBy: [{}, {}], seq: [], log: [], subs: [], opP: opt.opP || '', opl: opt.opl || [0, 1, 2, 3, 4, 5, 6, 7, 8].map(() => ({ n: '', no: '', pos: 0 })), opb: opt.opb || [] };
   G.score[batTeam()][0] = 0;
   H = [];
   return G;
 }
-function save() { H.push(JSON.stringify(G)); if (H.length > 300) H.shift(); }
-export function undo() { if (H.length) { G = JSON.parse(H.pop()); return true; } return false; }
+// 取り消し用の控え。自チームの打順も一緒に残す（選手交代を取り消せるように）
+function save(withLineup) { H.push(JSON.stringify(withLineup ? { g: G, l: LINEUP } : { g: G })); if (H.length > 300) H.shift(); }
+export function undo() { if (!H.length) return false; const o = JSON.parse(H.pop()); G = o.g; if (o.l) LINEUP = o.l; return true; }
+// 走者の名前（代走が出ていればその選手）
+export function runnerName(x) { return x.pr ? x.pr.name : x.name; }
 export function innLabel() { return G.inn + '回' + (G.half ? '裏' : '表'); }
 export function pc(t) { return G.pcBy[t][pitcherName(t)] || 0; }
 function addPitch(k) {
@@ -159,7 +163,7 @@ function move(b, why) {
   G.bases[b] = null;
   if (b === 2) { x.reached = 4; x.scored = true; G.score[batTeam()][G.inn - 1]++; } else { G.bases[b + 1] = r; x.reached = b + 2; }
   x.adv.push({ to: b + 2, why });
-  G.log.unshift([innLabel(), x.name + '　' + WHY[why][1] + (b === 2 ? 'でホームイン　1点' : 'で' + (b + 2) + '塁へ')]);
+  G.log.unshift([innLabel(), runnerName(x) + '　' + WHY[why][1] + (b === 2 ? 'でホームイン　1点' : 'で' + (b + 2) + '塁へ')]);
   return true;
 }
 export function runnerAdv(b, why) { if (G.bases[b] == null || (b < 2 && G.bases[b + 1] != null)) return; save(); move(b, why); }
@@ -167,13 +171,13 @@ export function allAdv(why) { save(); for (let b = 2; b >= 0; b--) move(b, why);
 export function runnerOut(b, why) {
   const r = G.bases[b]; if (r == null) return; save();
   G.bases[b] = null; G.outs++; G.pa[r].rout = { why, no: G.outs };
-  G.log.unshift([innLabel(), G.pa[r].name + '　' + WHY[why][1]]);
+  G.log.unshift([innLabel(), runnerName(G.pa[r]) + '　' + WHY[why][1]]);
   if (G.outs >= 3) change();
 }
 export function runnerBack(b) {
   const r = G.bases[b]; if (r == null || b === 0 || G.bases[b - 1] != null) return; save();
   G.bases[b] = null; G.bases[b - 1] = r; G.pa[r].reached = b; G.pa[r].adv.pop();
-  G.log.unshift([innLabel(), G.pa[r].name + '　' + b + '塁に戻す（修正）']);
+  G.log.unshift([innLabel(), runnerName(G.pa[r]) + '　' + b + '塁に戻す（修正）']);
 }
 // 選手交代・守備変更の記録
 export function recordSub(ev) {
@@ -181,10 +185,62 @@ export function recordSub(ev) {
   const e = Object.assign({ inn: G.inn, half: G.half }, ev); G.subs.push(e);
   G.log.unshift([innLabel(), subText(e)]);
 }
+export const ROLE = { PH: '代打', PR: '代走' };
 export function subText(e) {
   const who = e.t === 0 ? '相手　' : '';
-  if (e.kind === 'pos') return who + '守備変更　' + e.name + '（' + POSL[e.from] + '→' + POSL[e.to] + '）';
-  return who + '選手交代　' + (e.i + 1) + '番　' + (e.out || '—') + ' → ' + e.name + (e.pos ? '（' + POSL[e.pos] + '）' : '');
+  if (e.kind === 'pos') return who + '守備変更　' + e.name + '（' + (POSL[e.from] || '未設定') + '→' + (POSL[e.to] || '未設定') + '）';
+  return who + (ROLE[e.role] || '選手交代') + '　' + (e.i + 1) + '番　' + (e.out || '—') + ' → ' + e.name + (e.pos && !e.role ? '（' + POSL[e.pos] + '）' : '');
+}
+// いま塁にいる、その打順の走者（いなければ -1）
+export function slotOnBase(t, i) {
+  if (!G || batTeam() !== t) return -1;
+  for (let b = 0; b < 3; b++) { const r = G.bases[b]; if (r != null && G.pa[r].t === t && G.pa[r].i === i) return b; }
+  return -1;
+}
+// 打順 i の選手を交代する。t: 0=相手 1=自チーム。who: 自チームは {pid}、相手は {n, no, b(控えの番号・任意)}。role: 'PH'=代打 'PR'=代走 ''=守備から
+export function subIn(t, i, who, role) {
+  if (!G) return false; let out = '', name = '', pid = null, pos = 0;
+  if (t === 1) {
+    const s = LINEUP[i], np = byId(who.pid); if (!s || !np || LINEUP.some((x) => x.pid === np.id)) return false;
+    save(true); const op = byId(s.pid); out = op ? op.name : ''; s.pid = np.id; name = np.name; pid = np.id; pos = s.pos;
+  } else {
+    name = (who.n || '').trim(); if (!name || !G.opl[i]) return false;
+    save(true); if (!G.opb) G.opb = [];
+    const cur = G.opl[i]; out = cur.n || ''; pos = cur.pos || 0;
+    if (who.b != null && G.opb[who.b]) G.opb.splice(who.b, 1);
+    if (cur.n) G.opb.push({ n: cur.n, no: cur.no || '', used: 1 });
+    G.opl[i] = { n: name, no: (who.no || '').trim(), pos };
+  }
+  if (role === 'PR') { const b = slotOnBase(t, i); if (b >= 0) { const x = G.pa[G.bases[b]]; x.pr = { pid, name, sb0: x.sb }; } }
+  recordSub({ kind: 'sub', role: role || '', t, i, out, name, pid, pos });
+  return true;
+}
+// 打順 i の選手の守備位置を pos にする。そこを守っていた選手とは入れ替える
+export function swapPos(t, i, pos) {
+  if (!G || !(pos >= 1 && pos <= 9)) return false;
+  if (t === 1) {
+    const s = LINEUP[i], o = LINEUP.find((x) => x.pos === pos); if (!s || !o || o === s) return false;
+    save(true); const from = s.pos, a = byId(s.pid), c = byId(o.pid); s.pos = pos; o.pos = from;
+    if (a) recordSub({ kind: 'pos', t: 1, name: a.name, from, to: pos });
+    if (c) recordSub({ kind: 'pos', t: 1, name: c.name, from: pos, to: from });
+  } else {
+    const s = G.opl[i], o = G.opl.find((x) => x.pos === pos); if (!s || o === s) return false;
+    save(true); const from = s.pos || 0; s.pos = pos; if (o) o.pos = from;
+    const nm = (x) => x.n || '相手' + (G.opl.indexOf(x) + 1) + '番';
+    recordSub({ kind: 'pos', t: 0, name: nm(s), from, to: pos });
+    if (o) recordSub({ kind: 'pos', t: 0, name: nm(o), from: pos, to: from });
+  }
+  return true;
+}
+// その打順の出場の流れ：[{inn, half, role, name, pos}]。先頭は先発
+export function slotHistory(g, t, i, startName) {
+  g = g || G; const subs = (g.subs || []).filter((e) => (e.t == null ? 1 : e.t) === t), mine = subs.filter((e) => e.kind === 'sub' && e.i === i);
+  const names = {}, out = [{ start: true, name: mine.length && mine[0].out ? mine[0].out : startName }]; names[out[0].name] = 1;
+  subs.forEach((e) => {
+    if (e.kind === 'sub' && e.i === i) { names[e.name] = 1; out.push({ inn: e.inn, half: e.half, role: e.role || '', name: e.name, pos: e.pos }); }
+    else if (e.kind === 'pos' && names[e.name]) out.push({ inn: e.inn, half: e.half, move: true, name: e.name, from: e.from, to: e.to });
+  });
+  return out;
 }
 // 投手ごと・回ごとの投球の集計。team は守っている側（0=相手, 1=自チーム）
 export function pitchTable(g, team) {
@@ -209,19 +265,21 @@ export function zeroLine() { return { pa: 0, ab: 0, h: 0, rbi: 0, run: 0, bb: 0,
 export function line(pid, g) {
   const r = zeroLine();
   (g || G).pa.forEach((x) => {
-    if (x.t !== 1 || x.pid !== pid) return; r.pa++;
+    if (x.t !== 1) return;
+    if (x.pr && x.pr.pid === pid) { r.sb += x.sb - x.pr.sb0; if (x.scored) r.run++; } // 代走で出た分
+    if (x.pid !== pid) return; r.pa++;
     if (!{ BB: 1, IBB: 1, HBP: 1, SAC: 1, SF: 1, CI: 1 }[x.code]) r.ab++;
     if (HITN[x.code]) r.h++;
     if ({ BB: 1, IBB: 1, HBP: 1 }[x.code]) r.bb++;
     if (x.code === 'K' || x.code === 'KWP') r.k++;
-    r.rbi += x.rbi; r.sb += x.sb; if (x.scored) r.run++;
+    r.rbi += x.rbi; r.sb += x.pr ? x.pr.sb0 : x.sb; if (x.scored && !x.pr) r.run++;
   });
   return r;
 }
 // その試合に出た自チーム選手の成績（保存用）
 export function allLines(g) {
   g = g || G; const ids = {};
-  g.pa.forEach((x) => { if (x.t === 1 && x.pid) ids[x.pid] = 1; });
+  g.pa.forEach((x) => { if (x.t !== 1) return; if (x.pid) ids[x.pid] = 1; if (x.pr && x.pr.pid) ids[x.pr.pid] = 1; });
   return Object.keys(ids).map((pid) => Object.assign({ player_id: pid }, line(pid, g)));
 }
 // 年度（4月始まり）
