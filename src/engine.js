@@ -57,7 +57,13 @@ function save() { H.push(JSON.stringify(G)); if (H.length > 300) H.shift(); }
 export function undo() { if (H.length) { G = JSON.parse(H.pop()); return true; } return false; }
 export function innLabel() { return G.inn + '回' + (G.half ? '裏' : '表'); }
 export function pc(t) { return G.pcBy[t][pitcherName(t)] || 0; }
-function addPitch(k) { const ft = 1 - batTeam(), n = pitcherName(ft); G.pcBy[ft][n] = (G.pcBy[ft][n] || 0) + 1; G.seq.push(k); }
+function addPitch(k) {
+  const ft = 1 - batTeam(), n = pitcherName(ft); G.pcBy[ft][n] = (G.pcBy[ft][n] || 0) + 1; G.seq.push(k);
+  // 回ごとの球数 [球数, ストライク, ボール]。ファウルと打った球はストライクに数える
+  if (!G.pin) G.pin = [{}, {}];
+  const byP = G.pin[ft][n] || (G.pin[ft][n] = {}), c = byP[G.inn] || (byP[G.inn] = [0, 0, 0]);
+  c[0]++; if (k === 'B' || k === 'D') c[2]++; else c[1]++;
+}
 function change() {
   G.outs = 0; G.b = 0; G.s = 0; G.seq = []; G.bases = [null, null, null];
   if (G.half === 0) G.half = 1; else { G.half = 0; G.inn++; }
@@ -110,7 +116,7 @@ export function checkRunners(code, map) {
 }
 function finish(o) {
   const t = batTeam(), i = G.bat[t], who = batter(t, i), lab = innLabel(), code = o.code;
-  const rec = { t, i, pid: who.pid, name: who.name, inn: G.inn, code, bt: o.bt || '', seq: o.seq || [], note: o.note || '', pit: G.seq.slice(), kk: o.kk || '', reached: 0, scored: false, rbi: 0, sb: 0, adv: [], outNo: 0, rout: null };
+  const rec = { t, i, pid: who.pid, name: who.name, inn: G.inn, code, pn: pitcherName(1 - t), bt: o.bt || '', seq: o.seq || [], note: o.note || '', pit: G.seq.slice(), kk: o.kk || '', reached: 0, scored: false, rbi: 0, sb: 0, adv: [], outNo: 0, rout: null };
   const k = G.pa.push(rec) - 1;
   let runs = 0;
   const run = (r, credit) => { G.pa[r].reached = 4; G.pa[r].scored = true; G.score[t][G.inn - 1]++; runs++; if (credit) rec.rbi++; };
@@ -179,6 +185,24 @@ export function subText(e) {
   const who = e.t === 0 ? '相手　' : '';
   if (e.kind === 'pos') return who + '守備変更　' + e.name + '（' + POSL[e.from] + '→' + POSL[e.to] + '）';
   return who + '選手交代　' + (e.i + 1) + '番　' + (e.out || '—') + ' → ' + e.name + (e.pos ? '（' + POSL[e.pos] + '）' : '');
+}
+// 投手ごと・回ごとの投球の集計。team は守っている側（0=相手, 1=自チーム）
+export function pitchTable(g, team) {
+  g = g || G; const out = {}, order = [];
+  const row = (name) => { if (!out[name]) { out[name] = {}; order.push(name); } return out[name]; };
+  const cell = (name, inn) => { const r = row(name); return r[inn] || (r[inn] = { p: 0, s: 0, b: 0, bf: 0, h: 0, k: 0, bb: 0, r: 0 }); };
+  const names = Object.keys((g.pcBy && g.pcBy[team]) || {}), fallback = names.length === 1 ? names[0] : (team === 1 ? '投手' : '相手投手');
+  if (g.pin && g.pin[team]) Object.keys(g.pin[team]).forEach((n) => { Object.keys(g.pin[team][n]).forEach((inn) => { const c = cell(n, +inn), v = g.pin[team][n][inn]; c.p += v[0]; c.s += v[1]; c.b += v[2]; }); });
+  g.pa.forEach((x) => {
+    if (x.t !== 1 - team) return; const c = cell(x.pn || fallback, x.inn);
+    if (!g.pin) { c.p += x.pit.length; x.pit.forEach((k) => { if (k === 'B' || k === 'D') c.b++; else c.s++; }); } // 以前の記録は打席の記録から数える
+    c.bf++; if (HITN[x.code]) c.h++; if (x.code === 'K' || x.code === 'KWP') c.k++; if ({ BB: 1, IBB: 1, HBP: 1 }[x.code]) c.bb++; if (x.scored) c.r++;
+  });
+  return order.map((name) => {
+    const inns = out[name], tot = { p: 0, s: 0, b: 0, bf: 0, h: 0, k: 0, bb: 0, r: 0 };
+    Object.keys(inns).forEach((i) => { Object.keys(tot).forEach((k) => { tot[k] += inns[i][k]; }); });
+    return { name, inns, tot };
+  });
 }
 export function total(t, g) { g = g || G; let s = 0; for (let i = 0; i < g.score[t].length; i++) s += g.score[t][i] || 0; return s; }
 export function zeroLine() { return { pa: 0, ab: 0, h: 0, rbi: 0, run: 0, bb: 0, k: 0, sb: 0 }; }

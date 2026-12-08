@@ -96,3 +96,27 @@ test('相手選手の名前・選手交代の記録', () => {
   E.recordSub({ kind: 'pos', t: 1, name: '選手1', from: 1, to: 5 });
   assert.equal(E.G.subs.length, 2); assert.match(E.G.log[1][1], /選手交代　7番　選手7 → 選手10（レフト）/); assert.match(E.G.log[0][1], /守備変更　選手1（ピッチャー→サード）/);
 });
+
+test('投球の集計：投手ごと・回ごと', () => {
+  roster(); E.newGame({ first: 0 });
+  ['C', 'S', 'B', 'S'].forEach(E.pitch);                       // 三振 4球
+  E.pitch('B'); E.play({ code: '1B', bt: 'L', seq: [8] });      // 安打 2球
+  ['B', 'B', 'B', 'B'].forEach(E.pitch);                       // 四球 4球
+  E.play({ code: '2B', bt: 'L', seq: [7] });                   // 二塁打 1球、1点
+  E.play({ code: 'OUT', bt: 'G', seq: [6, 3] }); E.play({ code: 'OUT', bt: 'F', seq: [8] });
+  let tb = E.pitchTable(E.G, 1); assert.equal(tb.length, 1); assert.equal(tb[0].name, '選手1');
+  assert.deepEqual(tb[0].inns[1], { p: 13, s: 7, b: 6, bf: 6, h: 2, k: 1, bb: 1, r: 1 });
+  assert.equal(E.pc(1), 13);
+  // 裏：相手投手
+  E.play({ code: 'OUT', bt: 'G', seq: [6, 3] }); E.play({ code: 'OUT', bt: 'G', seq: [6, 3] }); E.play({ code: 'OUT', bt: 'G', seq: [6, 3] });
+  assert.equal(E.pitchTable(E.G, 0)[0].inns[1].p, 3);
+  // 2回表：投手交代（守備位置を入れ替え）→ 別の投手に付く
+  const l = E.LINEUP.map((x) => ({ pid: x.pid, pos: x.pos })); l[0].pos = 5; l[4].pos = 1; E.setLineup(l);
+  E.pitch('S'); E.pitch('F'); E.pitch('F'); E.pitch('S');
+  tb = E.pitchTable(E.G, 1); assert.equal(tb.length, 2); assert.equal(tb[1].name, '選手5');
+  assert.deepEqual(tb[1].inns[2], { p: 4, s: 4, b: 0, bf: 1, h: 0, k: 1, bb: 0, r: 0 }); assert.equal(tb[0].tot.p, 13);
+  E.undo(); assert.equal(E.pitchTable(E.G, 1)[1].inns[2].p, 3);
+  // 以前の形式（pin・pn なし）でも数えられる
+  const old = JSON.parse(JSON.stringify(E.G)); delete old.pin; old.pa.forEach((x) => { delete x.pn; }); old.pcBy[1] = { '選手1': 13 };
+  assert.equal(E.pitchTable(old, 1)[0].inns[1].p, 13);
+});

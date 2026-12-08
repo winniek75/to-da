@@ -294,6 +294,22 @@ function cell(x, chg) {
   return '<svg viewBox="0 0 78 78">' + s + '</svg>';
 }
 // いま表示する試合：{meta, g(状態), lu(打順), live}
+// 投球の集計（選んだチームの投手・回ごと）
+function pitchSection(g, team, names, live) {
+  const tb = E.pitchTable(g, team); if (!tb.length) return '';
+  const n = Math.max(1, ...tb.map((pt) => Math.max(...Object.keys(pt.inns).map(Number)))), LIMIT = A.team.pitch_limit;
+  let h = '<h2>投球の集計<small>' + esc(names[team]) + 'の投手・回ごと</small></h2>';
+  tb.forEach((pt) => {
+    let cum = 0; const cols = []; for (let i = 1; i <= n; i++) cols.push(pt.inns[i] || null);
+    const rowOf = (label, f, cls) => '<tr><td>' + label + '</td>' + cols.map((c) => '<td' + (cls && c ? cls(c) : '') + '>' + (c ? f(c) : '') + '</td>').join('') + '<td class="tt">' + f(pt.tot) + '</td></tr>';
+    const cums = cols.map((c) => { if (!c) return null; cum += c.p; return cum; });
+    h += '<div class="pth"><b>' + esc(pt.name) + '</b><span>' + pt.tot.p + '球（ストライク' + pt.tot.s + '・ボール' + pt.tot.b + '）</span></div><div class="tw"><table class="st pt"><tr><th>回</th>' + cols.map((_, i) => '<th>' + (i + 1) + '</th>').join('') + '<th>計</th></tr>' +
+      rowOf('球数', (c) => c.p) +
+      '<tr><td>累計</td>' + cums.map((v) => '<td' + (team === 1 && v != null && v >= LIMIT ? ' style="color:var(--red);font-weight:800"' : '') + '>' + (v == null ? '' : v) + '</td>').join('') + '<td class="tt"></td></tr>' +
+      rowOf('ストライク', (c) => c.s) + rowOf('ボール', (c) => c.b) + rowOf('打者', (c) => c.bf) + rowOf('被安打', (c) => c.h) + rowOf('奪三振', (c) => c.k) + rowOf('与四死球', (c) => c.bb) + rowOf('失点', (c) => c.r) + '</table></div>';
+  });
+  return h + '<p class="hint">ファウルと打った球はストライクに数えています。失点は、その投手が出した走者が生還した数です。' + (team === 1 ? '累計が目安の' + LIMIT + '球以上になると赤で表示します。' : '') + '</p>';
+}
 const oppName = (g, i) => (g.opl && g.opl[i] && g.opl[i].n ? g.opl[i].n : '相手' + (i + 1) + '番');
 function bookCtx() {
   if (bookGame) { const meta = A.games.find((x) => x.id === bookGame); if (meta && meta.status === 'final') { const st = A.states[bookGame]; return { meta, g: st ? st.state : null, lu: st ? st.lineup : null, live: false }; } bookGame = null; }
@@ -324,6 +340,7 @@ function vBook() {
   }
   h += '</table></div>';
   const sl = (g.subs || []); if (sl.length) h += '<h2>選手交代・守備変更<small>' + sl.length + '件</small></h2><ul class="log">' + sl.map((e) => '<li><span>' + e.inn + '回' + (e.half ? '裏' : '表') + '</span>' + esc(E.subText(e)) + '</li>').join('') + '</ul>';
+  h += pitchSection(g, t, names, c.live);
   return h + '<div class="legend"><span>' + mk('B') + 'ボール</span><span>' + mk('C') + '見逃し</span><span>' + mk('S') + '空振り</span><span>' + mk('F') + 'ファウル</span><span>' + mk('X') + '打った</span><span>ゴ6-3＝ショートゴロ</span><span>直7＝レフトへのライナー</span><span>盗・暴・逸・ボ＝進塁の理由</span><span>Ⅰ Ⅱ Ⅲ＝アウトの順</span><span>赤＝ヒットと得点</span></div>';
 }
 function cellSheet(k) {

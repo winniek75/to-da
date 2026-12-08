@@ -245,3 +245,7 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .opl i{font:800 16px var(--num);font-style:normal;text-align:center}
 .opl input{border:1px solid var(--line);border-radius:4px;padding:9px 10px;background:var(--card);font-size:16px;min-width:0}
 .tools{flex-wrap:wrap}
+.pth{display:flex;align-items:baseline;gap:10px;margin:14px 0 4px}.pth b{font-size:15px}.pth span{font-size:12px;color:var(--mute)}
+.st.pt td,.st.pt th{text-align:center;padding:6px 4px;min-width:26px}
+.st.pt td:first-child,.st.pt th:first-child{text-align:left;position:sticky;left:0;background:var(--paper);padding-right:8px}
+.st.pt .tt{font-weight:800;border-left:1px solid var(--line)}
