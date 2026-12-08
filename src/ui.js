@@ -340,7 +340,7 @@ function vInput() {
 const ROM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ'];
 const mainLab = (x) => (x.code === 'OUT' ? (x.bt ? BT[x.bt][0] : 'ア') : (x.code === 'OTHR' || x.code === 'OTHO') ? (x.note ? x.note.slice(0, 3) : '他') : CODE[x.code][0]);
 const subLab = (x) => (x.seq.length ? (x.code !== 'OUT' && x.bt && x.code !== 'SAC' && x.code !== 'SF' ? BT[x.bt][0] : '') + E.seqText(x.seq) : x.code === 'K' ? (x.kk === 'C' ? '見逃し' : '空振り') : '');
-function cell(x, chg) {
+function cell(x, chg, end) {
   const red = '#cc3a2b', ink = '#17191a', hit = HITN[x.code], P = [[47, 66], [71, 42], [47, 18], [23, 42], [47, 66]];
   let s = '<path d="M47 66 71 42 47 18 23 42Z" fill="' + (x.scored ? '#cc3a2b1f' : 'none') + '" stroke="#dad6c9" stroke-width="1"/>';
   for (let i = 0; i < x.reached; i++) s += '<path d="M' + P[i][0] + ' ' + P[i][1] + ' L' + P[i + 1][0] + ' ' + P[i + 1][1] + '" stroke="' + (x.scored ? red : ink) + '" stroke-width="2" stroke-linecap="round"/>';
@@ -355,7 +355,8 @@ function cell(x, chg) {
   if (on) s += '<text x="72" y="13" text-anchor="end" font-size="11" font-weight="700" fill="' + red + '">' + ROM[Math.min(3, on)] + '</text>';
   if (x.rout) s += '<text x="72" y="22" text-anchor="end" font-size="7" font-weight="700" fill="' + red + '">' + WHY[x.rout.why][0] + '</text>';
   if (chg) s += '<text x="4" y="74" font-size="7.5" font-weight="700" fill="#1d4636">交代</text>';
-  if (x.rbi) s += '<text x="74" y="73" text-anchor="end" font-size="8" font-weight="700" fill="' + red + '">打点' + x.rbi + '</text>';
+  if (x.rbi) s += '<text x="' + (end ? 60 : 74) + '" y="73" text-anchor="end" font-size="8" font-weight="700" fill="' + red + '">打点' + x.rbi + '</text>';
+  if (end) s += '<path d="M63 75 L70 63 M68 75 L75 63" stroke="' + ink + '" stroke-width="1.6" stroke-linecap="round"/>'; // その回の最後の打者
   return '<svg viewBox="0 0 78 78">' + s + '</svg>';
 }
 // いま表示する試合：{meta, g(状態), lu(打順), live}
@@ -394,6 +395,7 @@ function vBook() {
   const bt = E.batTeam(g), nInn = Math.max(3, c.live ? g.inn : Math.max(g.score[0].length, g.score[1].length), ...g.pa.map((x) => x.inn)), wid = [], prevName = {};
   for (let k = 1; k <= nInn; k++) wid[k] = 1;
   for (let i = 0; i < 9; i++) { rows[i] = {}; g.pa.forEach((x, k) => { if (x.t !== t || x.i !== i) return; (rows[i][x.inn] || (rows[i][x.inn] = [])).push(k); }); for (let k = 1; k <= nInn; k++) wid[k] = Math.max(wid[k], (rows[i][k] || []).length + (c.live && bt === t && g.inn === k && g.bat[t] === i ? 1 : 0)); }
+  const endIx = {}; g.pa.forEach((x, k) => { if (x.t === t && !(g.inn === x.inn && bt === t && c.live)) endIx[x.inn] = k; }); const ends = {}; Object.keys(endIx).forEach((k) => { ends[endIx[k]] = 1; });
   const firstPa = (i) => { for (let k = 1; k <= nInn; k++) if (rows[i][k]) return g.pa[rows[i][k][0]]; return null; };
   let h = sel(label) + scoreboard(g, names, !c.live) + '<h2>スコアブック<small>マスを押すと一球ごとの流れ、名前を押すと代打・代走などの出場の流れが見られます</small></h2><div class="seg">' + [1, 0].map((k) => '<button data-team="' + k + '" aria-pressed="' + (t === k) + '">' + esc(names[k]) + '</button>').join('') + '</div><div class="scroll"><table class="bk"><tr><th>打順</th>';
   for (let k = 1; k <= nInn; k++) h += '<th colspan="' + wid[k] + '"' + (c.live && g.inn === k ? ' class="cur"' : '') + '>' + k + '回</th>'; h += '</tr>';
@@ -406,7 +408,7 @@ function vBook() {
       const list = rows[i][k] || [];
       for (let j = 0; j < wid[k]; j++) {
         const ix = list[j], x = ix != null ? g.pa[ix] : null, ch = x && prevName[i] != null && prevName[i] !== x.name; if (x) prevName[i] = x.name;
-        h += '<td class="c' + (c.live && !x && bt === t && g.inn === k && g.bat[t] === i && j === list.length ? ' nx' : '') + (j === wid[k] - 1 ? ' ie' : '') + '">' + (x ? '<button data-cell="' + ix + '" aria-label="' + k + '回 ' + esc(E.desc(x)) + '">' + cell(x, ch) + '</button>' : '') + '</td>';
+        h += '<td class="c' + (c.live && !x && bt === t && g.inn === k && g.bat[t] === i && j === list.length ? ' nx' : '') + (j === wid[k] - 1 ? ' ie' : '') + '">' + (x ? '<button data-cell="' + ix + '" aria-label="' + k + '回 ' + esc(E.desc(x)) + '">' + cell(x, ch, ends[ix]) + '</button>' : '') + '</td>';
       }
     }
     h += '</tr>';
@@ -414,7 +416,7 @@ function vBook() {
   h += '</table></div>';
   const sl = (g.subs || []); if (sl.length) h += '<h2>選手交代・守備変更<small>' + sl.length + '件</small></h2><ul class="log">' + sl.map((e) => '<li><span>' + e.inn + '回' + (e.half ? '裏' : '表') + '</span>' + esc(E.subText(e)) + '</li>').join('') + '</ul>';
   h += pitchSection(g, t, names, c.live);
-  return h + '<div class="legend"><span>' + mk('B') + 'ボール</span><span>' + mk('C') + '見逃し</span><span>' + mk('S') + '空振り</span><span>' + mk('F') + 'ファウル</span><span>' + mk('X') + '打った</span><span>ゴ6-3＝ショートゴロ</span><span>直7＝レフトへのライナー</span><span>盗・暴・逸・ボ＝進塁の理由</span><span>Ⅰ Ⅱ Ⅲ＝アウトの順</span><span>赤＝ヒットと得点</span></div>';
+  return h + '<div class="legend"><span>' + mk('B') + 'ボール</span><span>' + mk('C') + '見逃し</span><span>' + mk('S') + '空振り</span><span>' + mk('F') + 'ファウル</span><span>' + mk('X') + '打った</span><span>ゴ6-3＝ショートゴロ</span><span>直7＝レフトへのライナー</span><span>盗・暴・逸・ボ＝進塁の理由</span><span>Ⅰ Ⅱ Ⅲ＝アウトの順</span><span>右下の ⁄⁄ ＝その回の最後の打者</span><span>赤＝ヒットと得点</span></div>';
 }
 function cellSheet(k) {
   const c = bookCtx(); if (!c || !c.g) return; const x = c.g.pa[k]; let b = 0, s = 0, ex = '';
