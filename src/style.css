@@ -267,3 +267,11 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .spot.opp .av{font-size:15px}
 .chipb small{color:var(--mute);font-size:10px;font-weight:500;margin-left:2px}.chipb .num{font:800 14px var(--num);font-stretch:80%;margin-right:2px}
 .chipb[disabled]{opacity:1;cursor:default}
+.bk th.cur{color:var(--ink);font-weight:800;background:#eef3ee}
+.bk td.ie,.bk th{border-right-color:#b9b4a4}
+.bk td.nm{z-index:2}
+.bk tr:first-child th:first-child{position:sticky;left:0;z-index:2;background:var(--paper);border-right:1px solid var(--ink)}
+.bk td.c{overflow:hidden}
+.bk td.nm{box-shadow:-6px 0 0 var(--card)}
+.bk tr:first-child th:first-child{box-shadow:-6px 0 0 var(--paper)}
+.bk td.nm::before,.bk tr:first-child th:first-child::before{content:'';position:absolute;left:-3px;top:-1px;bottom:-1px;width:5px;background:var(--card)}

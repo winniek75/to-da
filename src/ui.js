@@ -384,17 +384,25 @@ function vBook() {
   const label = (c.live ? '記録中' : fmtDate(c.meta.played_on)) + '　対 ' + esc(c.meta.opponent || '相手チーム');
   if (!c.g) { if (!c.live) needState(c.meta.id); return sel(label) + '<div class="empty">' + (A.states[c.meta.id] === false ? 'この試合のスコアブックは保存されていません。' : '読み込み中…') + '</div>'; }
   const g = c.g, lu = c.lu && c.lu.length === 9 ? c.lu : E.LINEUP, names = [c.meta.opponent || '相手チーム', A.team.name], t = bookTeam, rows = [];
-  let mx = 3;
-  for (let i = 0; i < 9; i++) { rows[i] = []; g.pa.forEach((x, k) => { if (x.t === t && x.i === i) rows[i].push(k); }); mx = Math.max(mx, rows[i].length + (c.live ? 1 : 0)); }
-  const bt = E.batTeam(g);
+  // 列は回ごと。打者一巡で同じ回に2度打った選手がいれば、その回だけ列を増やす
+  const bt = E.batTeam(g), nInn = Math.max(3, c.live ? g.inn : Math.max(g.score[0].length, g.score[1].length), ...g.pa.map((x) => x.inn)), wid = [], prevName = {};
+  for (let k = 1; k <= nInn; k++) wid[k] = 1;
+  for (let i = 0; i < 9; i++) { rows[i] = {}; g.pa.forEach((x, k) => { if (x.t !== t || x.i !== i) return; (rows[i][x.inn] || (rows[i][x.inn] = [])).push(k); }); for (let k = 1; k <= nInn; k++) wid[k] = Math.max(wid[k], (rows[i][k] || []).length + (c.live && bt === t && g.inn === k && g.bat[t] === i ? 1 : 0)); }
+  const firstPa = (i) => { for (let k = 1; k <= nInn; k++) if (rows[i][k]) return g.pa[rows[i][k][0]]; return null; };
   let h = sel(label) + scoreboard(g, names, !c.live) + '<h2>スコアブック<small>マスを押すと一球ごとの流れ、名前を押すと代打・代走などの出場の流れが見られます</small></h2><div class="seg">' + [1, 0].map((k) => '<button data-team="' + k + '" aria-pressed="' + (t === k) + '">' + esc(names[k]) + '</button>').join('') + '</div><div class="scroll"><table class="bk"><tr><th>打順</th>';
-  for (let k = 1; k <= mx; k++) h += '<th>第' + k + '打席</th>'; h += '</tr>';
+  for (let k = 1; k <= nInn; k++) h += '<th colspan="' + wid[k] + '"' + (c.live && g.inn === k ? ' class="cur"' : '') + '>' + k + '回</th>'; h += '</tr>';
   for (let i = 0; i < 9; i++) {
     const subs = (g.subs || []).filter((e) => e.kind === 'sub' && (e.t == null ? 1 : e.t) === t && e.i === i);
-    const start = subs.length && subs[0].out ? subs[0].out : (t === 1 ? ((E.byId(lu[i].pid) || {}).name || (rows[i].length ? g.pa[rows[i][0]].name : (i + 1) + '番（未設定）')) : (rows[i].length ? g.pa[rows[i][0]].name : oppName(g, i)));
+    const start = subs.length && subs[0].out ? subs[0].out : (t === 1 ? ((E.byId(lu[i].pid) || {}).name || (firstPa(i) ? firstPa(i).name : (i + 1) + '番（未設定）')) : (firstPa(i) ? firstPa(i).name : oppName(g, i)));
     const oi = (t === 0 && g.opl && g.opl[i]) || {}, no = oi.pos || oi.no ? '<small>' + (oi.pos ? POS[oi.pos] : '') + (oi.no ? ' #' + esc(oi.no) : '') + '</small>' : '';
     h += '<tr><td class="nm"><button class="nb" data-slotsheet="' + t + ',' + i + '"><i>' + (i + 1) + '</i>' + esc(subs.length ? start : (t === 1 ? start : oppName(g, i))) + (t === 1 ? '<small>' + POS[lu[i].pos] + '</small>' : no) + subs.map((e) => '<div class="sb2">↳ ' + esc(e.name) + '<small>' + roleL(e) + '・' + innOf(e) + 'から</small></div>').join('') + '</button></td>';
-    for (let k = 0; k < mx; k++) { const ix = rows[i][k], ch = ix != null && k > 0 && g.pa[ix].name !== g.pa[rows[i][k - 1]].name; h += '<td class="c' + (c.live && ix == null && bt === t && g.bat[t] === i && k === rows[i].length ? ' nx' : '') + '">' + (ix != null ? '<button data-cell="' + ix + '" aria-label="' + esc(E.desc(g.pa[ix])) + '">' + cell(g.pa[ix], ch) + '</button>' : '') + '</td>'; }
+    for (let k = 1; k <= nInn; k++) {
+      const list = rows[i][k] || [];
+      for (let j = 0; j < wid[k]; j++) {
+        const ix = list[j], x = ix != null ? g.pa[ix] : null, ch = x && prevName[i] != null && prevName[i] !== x.name; if (x) prevName[i] = x.name;
+        h += '<td class="c' + (c.live && !x && bt === t && g.inn === k && g.bat[t] === i && j === list.length ? ' nx' : '') + (j === wid[k] - 1 ? ' ie' : '') + '">' + (x ? '<button data-cell="' + ix + '" aria-label="' + k + '回 ' + esc(E.desc(x)) + '">' + cell(x, ch) + '</button>' : '') + '</td>';
+      }
+    }
     h += '</tr>';
   }
   h += '</table></div>';
@@ -634,10 +642,11 @@ function render() {
   if (A.screen === 'onboard') { root.innerHTML = vOnboard(); return; }
   const vw = !isEd(); if (vw && view === 'input') view = 'board';
   const tabs = [['board', 'ボード', '<path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/><path d="M12 9.5l2.5 2.5-2.5 2.5L9.5 12z"/>'], ['input', 'スコア入力', '<circle cx="12" cy="12" r="8.5"/><path d="M6.3 5.8c2.6 3.4 2.6 9 0 12.4M17.7 5.8c-2.6 3.4-2.6 9 0 12.4"/>'], ['book', 'スコアブック', '<rect x="4.5" y="3.5" width="15" height="17" rx="1"/><path d="M4.5 9h15M4.5 14.5h15M10 3.5v17"/>'], ['stats', '成績', '<path d="M5 19.5v-8M11 19.5v-15M17 19.5v-6M3 19.5h18"/>']].filter((t) => !(vw && t[0] === 'input'));
-  const keep = $('#main') ? $('#main').scrollTop : 0, same = root.dataset.view === view;
+  const keep = $('#main') ? $('#main').scrollTop : 0, same = root.dataset.view === view, bookScroll = $('.scroll') && root.dataset.view === 'book' ? $('.scroll').scrollLeft : null;
   root.innerHTML = '<div id="app"><header><div class="logo">TO-DA<small>投打</small></div><span class="tn">' + esc(A.team.name) + '</span>' + (A.role !== 'viewer' ? '<span class="sv ' + (A.saving === 'ok' ? '' : A.saving) + '"></span><div class="seg" aria-label="表示の切り替え"><button data-role="editor" aria-pressed="' + !A.preview + '">編集</button><button data-role="viewer" aria-pressed="' + A.preview + '">閲覧</button></div>' + (A.preview ? '' : '<button class="gear" data-share>共有</button>') : '') + '<button class="gear" data-menu aria-label="メニュー">≡</button></header><main id="main">' +
     { board: vBoard, input: vInput, book: vBook, stats: vStats }[view]() + '</main><nav role="tablist" style="grid-template-columns:repeat(' + tabs.length + ',1fr)">' + tabs.map((t) => '<button role="tab" data-v="' + t[0] + '" aria-selected="' + (view === t[0]) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">' + t[2] + '</svg>' + t[1] + '</button>').join('') + '</nav></div>';
   root.dataset.view = view; if (same) $('#main').scrollTop = keep;
+  const sc = $('.scroll'); if (sc && view === 'book') { const cur = sc.querySelector('th.cur'); if (same && bookScroll != null) sc.scrollLeft = bookScroll; else if (cur) { const pv = cur.previousElementSibling, nmw = sc.querySelector('th').offsetWidth; sc.scrollLeft = Math.max(0, (pv && pv.cellIndex > 0 ? pv : cur).offsetLeft - nmw); } }
 }
 
 /* ---------- 操作 ---------- */
