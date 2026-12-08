@@ -24,8 +24,12 @@ const SAMPLE = [
 
 /* ---------- 共通の部品 ---------- */
 function toast(t) { const o = document.querySelector('.toast'); if (o) o.remove(); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); }
-function openSheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').classList.add('open'); }
-function closeSheet() { $('#sheet').classList.remove('open'); form = null; }
+let sheetKey = '';
+function openSheet(html, key) {
+  const el = $('#sheetBody'), same = key && key === sheetKey && sheetOpen(), y = el.scrollTop;
+  el.innerHTML = html; $('#sheet').classList.add('open'); sheetKey = key || ''; el.scrollTop = same ? y : 0;
+}
+function closeSheet() { $('#sheet').classList.remove('open'); form = null; sheetKey = ''; }
 const sheetOpen = () => $('#sheet').classList.contains('open');
 const X = '<button data-close aria-label="閉じる">✕</button>';
 function av(p, cls) {
@@ -356,7 +360,7 @@ function gameSheet(id, confirmDel) {
   h += '</table></div>' + (pk.length ? '<div class="sl">投手の球数</div><div class="kv" style="grid-template-columns:repeat(' + Math.min(4, pk.length) + ',1fr)">' + pk.map((n) => '<div><b>' + g.pitch[n] + '</b><small>' + esc(n) + '</small></div>').join('') + '</div>' : '') +
     (seeLive() ? '<div class="tools"><button data-openbook="' + g.id + '">この試合のスコアブックを開く</button></div>' : '');
   if (isEd()) h += confirmDel ? '<button class="btn danger" data-delgame2="' + g.id + '">本当に削除する（元に戻せません）</button>' : '<button class="lnk" data-delgame="' + g.id + '">この試合を削除</button>';
-  openSheet(h);
+  openSheet(h, 'game' + id);
 }
 
 /* ---------- ボード・選手 ---------- */
@@ -381,7 +385,7 @@ function vBoard() {
 function rosterSheet(pos) {
   const slot = E.LINEUP.find((x) => x.pos === pos), cur = E.byId(slot.pid);
   let h = '<h3>' + POSL[pos] + X + '</h3>';
-  if (cur) h += '<div class="pl">' + av(cur, 'lg') + '<div style="min-width:0"><h4>' + esc(cur.name) + '</h4><p>背番号' + cur.no + '・いまの' + POSL[pos] + '</p><label class="up">' + (cur.photo ? '写真を変更' : '写真を入れる') + '<input type="file" accept="image/*" id="photo" data-pid="' + cur.id + '" data-roster="' + pos + '"></label></div></div>';
+  if (cur) h += '<div class="pl">' + av(cur, 'lg') + '<div style="min-width:0"><h4>' + esc(cur.name) + '</h4><p>背番号' + cur.no + '・いまの' + POSL[pos] + '</p><label class="up">' + (cur.photo ? '写真を変更' : '写真を入れる') + '<input type="file" accept="image/*" id="photo" data-pid="' + cur.id + '" data-roster="' + pos + '"></label></div></div><div class="tools" style="margin-top:12px"><button data-editplayer="' + cur.id + '">情報を編集</button><button data-player="' + cur.id + '">成績・カードを見る</button></div>';
   h += '<div class="sl">' + (cur ? '選手を入れ替える' : '選手を入れる') + '</div>';
   if (!E.PLAYERS.length) h += '<p class="hint">選手がまだいません。</p>';
   E.PLAYERS.slice().sort((a, b) => (b.pos.indexOf(pos) >= 0) - (a.pos.indexOf(pos) >= 0)).forEach((p) => {
@@ -400,7 +404,7 @@ function radar(sk) {
 }
 function playerSheet(id) {
   const p = E.byId(id); if (!p) return; curCard = id; const ed = isEd(), ys = years(); if (ys.indexOf(cardYear) < 0) cardYear = ys[0]; const r = seasonLine(id, cardYear);
-  let h = '<h3>選手カード' + X + '</h3><div class="pl">' + av(p, 'lg') + '<div style="min-width:0"><h4>' + esc(p.name) + '</h4><p>背番号' + p.no + esc([' ', p.grade, p.bt].filter(Boolean).join('・').replace(' ・', '・')) + '</p>' + (ed ? '<label class="up">' + (p.photo ? '写真を変更' : '写真を入れる') + '<input type="file" accept="image/*" id="photo" data-pid="' + p.id + '"></label> <button class="up" data-editplayer="' + p.id + '">情報を編集</button>' : '') + '</div></div>' +
+  let h = '<h3>選手カード' + X + '</h3><div class="pl">' + av(p, 'lg') + '<div style="min-width:0"><h4>' + esc(p.name) + '</h4><p>背番号' + p.no + esc([' ', p.grade, p.bt].filter(Boolean).join('・').replace(' ・', '・')) + '</p>' + (ed ? '<label class="up">' + (p.photo ? '写真を変更' : '写真を入れる') + '<input type="file" accept="image/*" id="photo" data-pid="' + p.id + '"></label>' : '') + '</div></div>' + (ed ? '<button class="btn ghost" style="margin-top:14px" data-editplayer="' + p.id + '">この選手の情報を編集する<small style="display:block;font-weight:500;font-size:11px;color:var(--mute)">名前・背番号・学年・投打・守れるポジション・スキル・メモ</small></button>' : '') +
     '<div class="sl">守れるポジション（濃い色がメイン）</div><div class="tags">' + (p.pos.length ? p.pos.map((q, i) => '<span class="' + (i ? '' : 'm') + '">' + POSL[q] + '</span>').join('') : '<span>未登録</span>') + '</div>';
   if (p.sk && (ed || PERM().skill)) h += '<div class="sl">スキル（5段階・コーチ評価）</div>' + radar(p.sk);
   if (can(id) && (ed || PERM().stats !== 'none')) {
@@ -415,7 +419,7 @@ function playerSheet(id) {
     h += (any ? '' : '<p class="hint">この年度の出場記録はまだありません。</p>') + '</div>';
   } else h += '<p class="hint" style="margin-top:18px">この閲覧アカウントでは、この選手の成績は公開されていません。</p>';
   if (p.memo && (ed || PERM().memo)) h += '<div class="sl">コーチメモ</div><div class="note">' + esc(p.memo) + '</div>';
-  openSheet(h);
+  openSheet(h, 'card' + id + cardYear);
 }
 const SKL = ['ミート', 'パワー', '走力', '肩力', '守備', '野球IQ'];
 function playerForm(id) {
@@ -426,7 +430,7 @@ function playerForm(id) {
     '<div class="sl">守れるポジション（最初に選んだものがメイン）</div><div class="chips">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map((q) => '<button data-fpos="' + q + '" aria-pressed="' + (f.pos.indexOf(q) >= 0) + '">' + (f.pos[0] === q ? '★ ' : '') + POSL[q] + '</button>').join('') + '</div>' +
     '<div class="sl">スキル（5段階）</div>' + SKL.map((l, i) => '<div class="skr"><span>' + l + '</span><button data-fsk="' + i + ',-1" aria-label="' + l + 'を下げる">−</button><b>' + f.sk[i] + '</b><button data-fsk="' + i + ',1" aria-label="' + l + 'を上げる">＋</button></div>').join('') +
     '<label class="fld2">コーチメモ<textarea data-f="memo" maxlength="400">' + esc(f.memo) + '</textarea></label><button class="btn" data-saveplayer>保存する</button>' +
-    (f.id ? (f.del ? '<button class="btn danger" data-delplayer2>本当に削除する（成績も消えます）</button>' : '<button class="lnk" data-delplayer>この選手を削除</button>') : ''));
+    (f.id ? (f.del ? '<button class="btn danger" data-delplayer2>本当に削除する（成績も消えます）</button>' : '<button class="lnk" data-delplayer>この選手を削除</button>') : ''), 'pform');
 }
 function baseSheet(b) {
   const r = E.G.bases[b]; if (r == null) return; const blocked = b < 2 && E.G.bases[b + 1] != null, to = b === 2 ? 'ホームへ' : (b + 2) + '塁へ';
@@ -457,7 +461,7 @@ function shareSheet() {
   h += '<div class="sl">閲覧アカウントに見せる内容</div>';
   [['live', '試合の速報とスコアブック', '試合中の経過と、過去の試合の記録'], ['photo', '選手の写真', ''], ['skill', 'スキル評価', 'コーチがつけた5段階評価'], ['memo', 'コーチメモ', '指導用のメモ']].forEach((x) => { h += '<div class="trow"><span>' + x[1] + (x[2] ? '<small>' + x[2] + '</small>' : '') + '</span><button class="sw" role="switch" aria-checked="' + !!PERM()[x[0]] + '" data-perm="' + x[0] + '" aria-label="' + x[1] + '"></button></div>'; });
   h += '<div class="trow" style="display:block"><span>個人成績</span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pstats="' + x[0] + '" aria-pressed="' + (PERM().stats === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div><p class="hint">右上の「閲覧」に切り替えると、閲覧アカウントからの見え方を確認できます。</p>';
-  openSheet(h);
+  openSheet(h, 'share');
 }
 function menuSheet() {
   let h = '<h3>メニュー' + X + '</h3><div class="sl">チーム</div>';
@@ -553,7 +557,7 @@ document.addEventListener('click', (e) => {
       const p = { id: f.id, name, no: Math.max(0, Math.min(999, parseInt(f.no, 10) || 0)), grade: (f.grade || '').trim(), bt: f.th + '投' + f.ba + '打', pos: f.pos, sk: f.sk, memo: (f.memo || '').trim() };
       const id = await db.savePlayer(A.team.id, p); const old = E.byId(id);
       if (old) Object.assign(old, p, { id }); else { E.setPlayers(E.PLAYERS.concat([Object.assign({ photo: null }, p, { id })]).sort((a, b) => a.no - b.no)); const s = E.LINEUP.find((x) => !x.pid); if (s) { s.pid = id; saveLineup(); } }
-      closeSheet();
+      const wasEdit = !!f.id; closeSheet(); if (wasEdit) setTimeout(() => playerSheet(id), 0);
     }, '保存しました'); return;
   }
   else if ('delplayer' in d) { form.del = true; playerForm(form.id); return; }
