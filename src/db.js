@@ -127,3 +127,14 @@ export async function createInvite(teamId, inv) { return q(sb.from('invites').in
 export async function deleteInvite(code) { await q(sb.from('invites').delete().eq('code', code)); }
 export async function updateMember(teamId, userId, patch) { await q(sb.from('memberships').update(patch).eq('team_id', teamId).eq('user_id', userId)); }
 export async function removeMember(teamId, userId) { await q(sb.from('memberships').delete().eq('team_id', teamId).eq('user_id', userId)); }
+
+// ---- おじワイズの野球なるほどQ&A（選手コードで結びついた学習の記録。管理者・編集者だけ） ----
+export async function qaProgress(teamId) {
+  const [rows, links] = await Promise.all([
+    q(sb.rpc('qa_team_progress', { p_team: teamId })),
+    q(sb.from('qa_links').select('player_id,code,created_at').eq('team_id', teamId)),
+  ]);
+  return { rows: rows || [], links: links || [] };
+}
+export async function qaIssue(playerId) { return q(sb.rpc('qa_issue_code', { p_player: playerId })); }
+export async function qaRevoke(playerId) { await q(sb.from('qa_links').delete().eq('player_id', playerId)); }

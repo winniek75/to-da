@@ -25,3 +25,14 @@ export async function createInvite(tid, inv) { const r = { code: 'CODE' + id().t
 export async function deleteInvite(code) { T.invites = T.invites.filter((x) => x.code !== code); }
 export async function updateMember(tid, u, patch) { Object.assign(T.members.find((m) => m.team_id === tid && m.user_id === u), patch); }
 export async function removeMember(tid, u) { T.members = T.members.filter((m) => !(m.team_id === tid && m.user_id === u)); }
+// Q&A の学習記録（確認用の仮データ。選手コードを発行した最初の選手に記録が付く）
+const QA = { links: [], rows: [] };
+export async function qaProgress(tid) { return clone({ rows: QA.rows.filter((r) => T.players.find((p) => p.id === r.player_id && p.team_id === tid)), links: QA.links.filter((l) => l.team_id === tid) }); }
+export async function qaIssue(pid) {
+  const A2 = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let code = ''; for (let i = 0; i < 8; i++) code += A2[Math.floor(Math.random() * 32)];
+  const tid = T.players.find((p) => p.id === pid).team_id; QA.links = QA.links.filter((l) => l.player_id !== pid).concat({ player_id: pid, team_id: tid, code, created_at: new Date().toISOString() });
+  if (!QA.rows.length) QA.rows.push({ player_id: pid, nickname: 'たろう', xp: 380, linked_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    data: { days: ['2026-12-01', '2026-12-05', '2026-12-10'], badges: { a: 1, b: 1, c: 1 }, sum: { v: 1, rank: '⚾ ベンチ入り', all: [42, 161], weak: 6, cat: { B: [12, 28], P: [5, 21], R: [9, 24], F: [6, 26], I: [2, 22], G: [5, 19], U: [3, 21] } } } });
+  return code;
+}
+export async function qaRevoke(pid) { QA.links = QA.links.filter((l) => l.player_id !== pid); }

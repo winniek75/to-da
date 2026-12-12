@@ -4,6 +4,7 @@ import { POS, POSL, BT, CODE, WHY, PIT, HITN } from './engine.js';
 
 let db;
 const A = { screen: 'loading', user: null, teams: [], team: null, role: 'viewer', me: null, preview: false, members: [], invites: [], games: [], lines: [], states: {}, live: null, saving: 'ok', authMode: 'in', msg: '', msgOk: false, busy: false };
+let qa = null; // Q&A の学習記録（成績 → ルール学習）。null=未読み込み
 let view = 'board', bookTeam = 1, bookGame = null, pending = null, YEAR = 0, statSub = 'season', cardYear = 0, curCard = null, form = null, boardTeam = 1;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -136,7 +137,7 @@ async function openTeam(m) {
   try { localStorage.setItem('toda:team', A.team.id); } catch (_) { /* 無視 */ }
   E.setPlayers(d.players); E.setTeamName(A.team.name); E.setLineup(A.team.lineup); E.setG(null);
   A.live = A.games.find((g) => g.status === 'live') || null;
-  YEAR = cardYear = E.seasonOf(today()); bookGame = null; pending = null; statSub = 'season'; bookTeam = 1; form = null;
+  YEAR = cardYear = E.seasonOf(today()); bookGame = null; pending = null; statSub = 'season'; bookTeam = 1; form = null; qa = null;
   if (A.live) await loadLive();
   view = A.role === 'viewer' ? 'board' : (A.live ? 'input' : 'board');
   const h = (location.hash || '').slice(1); if ({ board: 1, input: 1, book: 1, stats: 1 }[h]) view = h;
@@ -463,8 +464,9 @@ function vStats() {
   if (!isEd() && PERM().stats === 'none') return locked('成績');
   const ys = years(); if (ys.indexOf(YEAR) < 0) YEAR = ys[0];
   const hasLive = A.live && E.G && A.live.season === YEAR && seeLive();
-  const subs = [['season', '個人成績'], ['games', '試合ごと']]; if (hasLive) subs.push(['live', '記録中の試合']);
-  if (statSub === 'live' && !hasLive) statSub = 'season';
+  const subs = [['season', '個人成績'], ['games', '試合ごと']]; if (hasLive) subs.push(['live', '記録中の試合']); if (isEd()) subs.push(['qa', 'ルール学習']);
+  if (statSub === 'live' && !hasLive || statSub === 'qa' && !isEd()) statSub = 'season';
+  if (statSub === 'qa') return '<div class="bar2"><div class="seg">' + subs.map((x) => '<button data-sub="' + x[0] + '" aria-pressed="' + (statSub === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' + vQa();
   let h = '<div class="bar2"><div class="seg">' + ys.map((y) => '<button data-year="' + y + '" aria-pressed="' + (YEAR === y) + '">' + y + '年度</button>').join('') + '</div><div class="seg">' + subs.map((x) => '<button data-sub="' + x[0] + '" aria-pressed="' + (statSub === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
   if (statSub === 'live') return h + vLive();
   if (statSub === 'games') {
@@ -651,6 +653,68 @@ function menuSheet() {
   openSheet(h);
 }
 
+
+/* ---------- ルール学習（おじワイズの野球なるほどQ&A と選手コードで結びつけた記録） ---------- */
+const QA_CAT = [['B', 'バッター'], ['P', 'ピッチャー'], ['R', 'ランナー'], ['F', '守備'], ['I', '妨害'], ['G', '得点・試合'], ['U', '審判・ことば']];
+function loadQa() {
+  if (qa && qa.loading) return; const tid = A.team.id; qa = { loading: true, rows: qa ? qa.rows : [], links: qa ? qa.links : [] };
+  db.qaProgress(tid).then((d) => { if (A.team.id === tid) { qa = d; render(); } }, (e) => { if (A.team.id === tid) { qa = { err: e.message, rows: [], links: [] }; render(); } });
+}
+const qaRow = (pid) => qa && qa.rows.find((r) => r.player_id === pid);
+const qaLink = (pid) => qa && qa.links.find((l) => l.player_id === pid);
+const pct = (a) => (a && a[1] ? Math.round(a[0] / a[1] * 100) : 0);
+const daysAgo = (d) => { if (!d) return null; return Math.round((new Date(today()) - new Date(d)) / 86400000); };
+const lastDay = (r) => { const ds = (r.data && r.data.days) || []; return ds.length ? ds[ds.length - 1] : null; };
+function agoLabel(d) { const n = daysAgo(d); if (n == null) return 'まだ遊んでいません'; return n <= 0 ? '今日あそんだ' : n === 1 ? '昨日あそんだ' : n + '日前にあそんだ'; }
+function qbar(v) { return '<span class="qbar"><i style="width:' + Math.max(0, Math.min(100, v)) + '%"></i></span>'; }
+function vQa() {
+  if (!qa) loadQa();
+  let h = '<h2>ルール学習<small>「おじワイズの野球なるほどQ&amp;A」の進み具合です。選手コードを入れた選手の記録が出ます。見られるのは管理者と編集者だけです。</small></h2>';
+  if (qa && qa.err) return h + '<div class="empty">' + esc(qa.err) + '<br><button class="lnk" data-qareload>もう一度読み込む</button></div>';
+  if (!qa || (qa.loading && !qa.rows.length && !qa.links.length)) return h + '<div class="empty">読み込み中…</div>';
+  const ps = E.PLAYERS.slice().sort((a, b) => a.no - b.no);
+  if (!ps.length) return h + '<div class="empty">選手を登録すると、ここで選手コードを発行できます。</div>';
+  const linked = ps.filter((p) => qaRow(p.id)), week = linked.filter((p) => { const n = daysAgo(lastDay(qaRow(p.id))); return n != null && n < 7; });
+  const avg = linked.length ? Math.round(linked.reduce((s, p) => s + pct(((qaRow(p.id).data || {}).sum || {}).all), 0) / linked.length) : 0;
+  h += '<div class="kv" style="grid-template-columns:repeat(3,1fr);margin-top:12px"><div><b>' + linked.length + '<small style="font-size:13px">/' + ps.length + '</small></b><small>結びついた選手</small></div><div><b>' + week.length + '</b><small>この7日で遊んだ</small></div><div><b>' + avg + '<small style="font-size:13px">%</small></b><small>平均のマスター率</small></div></div>';
+  h += '<div class="glist" style="margin-top:14px">' + ps.map((p) => {
+    const r = qaRow(p.id), l = qaLink(p.id), sm = r && r.data && r.data.sum;
+    const sub = r ? esc([sm && sm.rank, r.xp + ' XP', agoLabel(lastDay(r))].filter(Boolean).join('・')) : l ? '選手コード発行済み・まだ入力されていません' : '選手コード未発行';
+    return '<button class="grow" data-qa="' + p.id + '"><span class="d">' + p.no + '</span><span class="info"><b>' + esc(p.name) + '</b><small>' + sub + '</small></span>' +
+      (r ? '<span class="qp">' + qbar(pct(sm && sm.all)) + '<b>' + pct(sm && sm.all) + '%</b></span>' : '<span class="qtag">' + (l ? '未入力' : '発行') + '</span>') + '</button>';
+  }).join('') + '</div>';
+  return h + '<p class="hint">選手を押すと、分野ごとの習得と選手コードが見られます。順位をつけて子どもに見せるのではなく、声かけのきっかけとして使ってください。</p>';
+}
+function qaShare(p, code) {
+  return 'おじワイズの野球なるほどQ&A（野球ルールクイズ）の選手コードです。\n' + p.name + ' さん：' + code + '\n\n' +
+    '1. ' + QA_URL + ' を開く\n2. 「きろく」でニックネームを決めて保存する\n3. 「チームとつなぐ」に選手コードを入れる\n\n' +
+    'つなぐと、クイズの進み具合（ニックネーム・経験値・分野ごとの正解の状況・遊んだ日）をチームの監督・コーチが見られるようになります。保護者の方が内容を確認のうえ、入力してください。いつでもクイズの画面からつなぐのをやめられます。';
+}
+function qaSheet(pid) {
+  const p = E.byId(pid); if (!p) return; const r = qaRow(pid), l = qaLink(pid), d = (r && r.data) || {}, sm = d.sum || {};
+  let h = '<h3>ルール学習' + X + '</h3><div class="pl">' + av(p, 'lg') + '<div style="min-width:0"><h4>' + esc(p.name) + '</h4><p>' + (r ? 'ニックネーム「' + esc(r.nickname) + '」・' + esc(agoLabel(lastDay(r))) : '背番号' + p.no) + '</p></div></div>';
+  if (r) {
+    h += '<div class="kv" style="margin-top:12px"><div><b>' + pct(sm.all) + '<small style="font-size:12px">%</small></b><small>マスター' + (sm.all ? '（' + sm.all[0] + '/' + sm.all[1] + '問）' : '') + '</small></div><div><b>' + r.xp + '</b><small>経験値' + (sm.rank ? '・' + esc(sm.rank) : '') + '</small></div><div><b>' + Object.keys(d.badges || {}).length + '</b><small>バッジ</small></div><div><b>' + (sm.weak != null ? sm.weak : '–') + '</b><small>にがての問題</small></div></div>';
+    if (sm.cat) {
+      const cs = QA_CAT.filter((c) => sm.cat[c[0]]), low = cs.slice().sort((a, b) => pct(sm.cat[a[0]]) - pct(sm.cat[b[0]]))[0];
+      h += '<div class="sl">分野ごとのマスター</div><div class="qcat">' + cs.map((c) => { const v = sm.cat[c[0]]; return '<div><span>' + c[1] + '</span>' + qbar(pct(v)) + '<b>' + v[0] + '/' + v[1] + '</b></div>'; }).join('') + '</div>' +
+        (low ? '<p class="hint">いちばん進んでいない分野は「' + low[1] + '」です。</p>' : '');
+    } else h += '<p class="hint">分野ごとの記録は、選手が次にクイズを遊んだときから表示されます。</p>';
+    const ds = (d.days || []).filter((x) => daysAgo(x) < 30).length;
+    h += '<p class="hint">この30日で遊んだ日：' + ds + '日　クイズを遊んだ回数：' + (d.rounds || 0) + '回</p>';
+  }
+  h += '<div class="sl">選手コード</div>';
+  if (l) {
+    h += '<span class="code2">' + esc(l.code) + '</span><p class="hint" style="margin-top:6px">' + (r ? 'この選手のクイズの記録とつながっています。' : 'まだ入力されていません。保護者に案内文を送ってください。') + '</p>' +
+      '<button class="btn" data-copy="' + esc(qaShare(p, l.code)) + '">保護者への案内文をコピー</button>' +
+      '<div class="tools"><button data-qaissue="' + pid + '">コードを作り直す</button><button data-qarevoke="' + pid + '">コードを取り消す</button></div>' +
+      '<p class="hint">作り直すと前のコードは使えなくなります。すでにつながっている記録は、そのまま残ります。</p>';
+  } else {
+    h += '<p class="hint" style="margin-top:0">選手コードを保護者に渡し、子どもがクイズで入力すると、ここに進み具合が出ます。子ども用のメールアドレスやパスワードは不要です。</p><button class="btn" data-qaissue="' + pid + '">選手コードを発行する</button>';
+  }
+  openSheet(h, 'qa' + pid);
+}
+
 /* ---------- 描画 ---------- */
 function render() {
   const root = $('#root');
@@ -667,7 +731,7 @@ function render() {
 }
 
 /* ---------- 操作 ---------- */
-const EDIT = ['pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2'];
+const EDIT = ['qa', 'qaissue', 'qarevoke', 'pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2'];
 document.addEventListener('click', (e) => {
   if (e.target.id === 'sheet') { closeSheet(); return; }
   const t = e.target.closest('button'); if (!t || t.disabled) return; const d = t.dataset, g = E.G;
@@ -693,6 +757,10 @@ document.addEventListener('click', (e) => {
   else if (d.team) bookTeam = +d.team;
   else if (d.bteam) boardTeam = +d.bteam;
   else if (d.slotsheet) { const a = d.slotsheet.split(','); form = null; slotSheet(+a[0], +a[1], isEd() ? d.prole : null); return; }
+  else if (d.qa) { qaSheet(d.qa); return; }
+  else if ('qareload' in d) { qa = null; }
+  else if (d.qaissue) { const pid = d.qaissue; act(async () => { await db.qaIssue(pid); qa = Object.assign(await db.qaProgress(A.team.id)); qaSheet(pid); }, '選手コードを発行しました'); return; }
+  else if (d.qarevoke) { const pid = d.qarevoke; act(async () => { await db.qaRevoke(pid); qa = await db.qaProgress(A.team.id); qaSheet(pid); }, '選手コードを取り消しました'); return; }
   else if (d.player) { if (d.py) cardYear = +d.py; playerSheet(d.player); return; }
   else if ('close' in d) { closeSheet(); return; }
   else if (d.copy) { navigator.clipboard.writeText(d.copy).then(() => toast('コピーしました'), () => toast('コピーできませんでした。長押しで選択してください')); return; }
