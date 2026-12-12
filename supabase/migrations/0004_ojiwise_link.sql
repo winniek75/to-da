@@ -28,7 +28,7 @@ create table public.qa_links (
 );
 create index qa_links_team_idx on public.qa_links(team_id);
 alter table public.qa_links enable row level security;
-revoke all on public.qa_links from anon;
+revoke all on public.qa_links from anon, authenticated;  -- Supabase の既定の権限（TRUNCATE など）を外す
 grant select, delete on public.qa_links to authenticated;
 create policy qa_links_select on public.qa_links for select to authenticated using (app.can_edit(team_id));
 create policy qa_links_delete on public.qa_links for delete to authenticated using (app.can_edit(team_id));
