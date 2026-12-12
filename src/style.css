@@ -282,3 +282,9 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .alert.pdg b{display:block;margin-bottom:2px}.alert.pdg .chips{margin-top:8px}
 .alert.pdg .chips button{color:var(--ink)}
 .btn.ghost.del{color:var(--red);border-color:#cc3a2b55;margin-top:22px}
+/* おじワイズQ&Aへの入口 */
+.qa{display:flex;align-items:center;gap:12px;margin:18px 0 6px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);text-decoration:none}
+.qa .qi{font-size:22px;line-height:1;flex:none}
+.qa .info{flex:1;min-width:0}.qa b{display:block;font-size:14px;font-weight:900}.qa small{display:block;color:var(--mute);font-size:12px}
+.qa .go{font-weight:900;color:var(--mute);flex:none}
+.sheet .qa{margin:0}

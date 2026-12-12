@@ -515,7 +515,7 @@ function vBoardOpp() {
     return '<div class="orow"><span class="gp"><span class="n">' + (i + 1) + '</span></span><span class="p' + (E.pendRole(g, 0, i) ? ' pd' : '') + '">' + posTxt(g, 0, i) + '</span><button class="who" data-slotsheet="0,' + i + '"><span style="min-width:0"><b' + (o.n ? '' : ' style="color:var(--mute)"') + '>' + esc(oppName(g, i)) + '</b><small>' + (last.start ? (o.n ? '先発' : ed ? '押して名前を入れる' : '') : roleL(last) + '・' + innOf(last) + 'から') + '</small></span></button>' + (o.no ? '<span class="bn"><small>背番号</small>' + esc(o.no) + '</span>' : '') + '</div>';
   }).join('') + '</div><h2>控え</h2><div class="bench">' + ob.map((x, b) => '<button class="chipb" style="padding-left:13px" ' + (ed ? 'data-oppbench="' + b + '"' : 'disabled') + '>' + (x.no ? '<span class="num">' + esc(x.no) + '</span>' : '') + esc(x.n) + (x.used ? '<small>出場済み</small>' : '') + '</button>').join('') + (ed ? '<button class="chipb" data-oppbench="new" style="padding-left:13px">＋ 控えを追加</button>' : '') + '</div>' + (!ob.length && !ed ? '<p class="hint">控えの選手は登録されていません。</p>' : '') +
     (ed ? '<div class="tools"><button data-oppsheet>名前・背番号・守備をまとめて編集</button></div><p class="hint">相手チームの情報は、この試合の記録として保存されます。同じ相手と次に対戦するときは、自動で引き継ぎます。</p>' : '') + '</div></div>';
-  return h;
+  return h + qaCard();
 }
 function opposSheet(pos) {
   const g = E.G; let h = '<h3>' + POSL[pos] + 'を守る選手' + X + '</h3><p class="hint" style="margin:0">打順から選んでください。</p>';
@@ -538,7 +538,7 @@ function vBoard() {
   h += '</div>' + (warn ? '<div class="alert">赤枠の' + warn + '人は「守れるポジション」に入っていない位置です。</div>' : '') + '</div><div><h2 style="margin-top:14px">打順<small>' + (ed ? '左の ⠿ をつまんで上下にスライド' + (liveG() ? '・名前を押すと交代' : '') : '') + '</small></h2><div class="order" id="order">' + E.LINEUP.map(orow).join('') + '</div><h2>ベンチ</h2><div class="bench">' +
     E.PLAYERS.filter((p) => !used[p.id]).map((p) => '<button class="chipb" data-player="' + p.id + '">' + av(p, 'sm') + esc(p.name) + '</button>').join('') + (ed ? '<button class="chipb" data-addplayer style="padding-left:13px">＋ 選手を追加</button>' : '') + '</div>' +
     (E.PLAYERS.length ? '<p class="hint">名前を押すと、成績や守れるポジションが見られます。</p>' : '<div class="empty">' + (ed ? '「＋ 選手を追加」から、チームの選手を登録してください。' : '選手がまだ登録されていません。') + '</div>') + '</div></div>';
-  return h;
+  return h + qaCard();
 }
 function rosterSheet(pos) {
   const slot = E.LINEUP.find((x) => x.pos === pos), cur = E.byId(slot.pid);
@@ -638,11 +638,15 @@ function memberSheet(uid, cf) {
   }
   openSheet(h + '<button class="btn ghost" data-share>共有設定にもどる</button>', 'member' + uid);
 }
+/* おじワイズの野球なるほどQ&A（別アプリ。子ども向けのルールクイズ） */
+const QA_URL = 'https://ojiwise-baseball-qa.vercel.app/';
+const qaCard = () => '<a class="qa" href="' + QA_URL + '" target="_blank" rel="noopener"><span class="qi" aria-hidden="true">⚾</span><span class="info"><b>おじワイズの野球なるほどQ&amp;A</b><small>子ども向けの野球ルールクイズ。161問・バッジあつめ</small></span><span class="go" aria-hidden="true">↗</span></a>';
 function menuSheet() {
   let h = '<h3>メニュー' + X + '</h3><div class="sl">チーム</div>';
   A.teams.forEach((m) => { h += '<button class="rrow" data-team-open="' + m.team.id + '"><span class="info"><b>' + esc(m.team.name) + '</b><small>' + ROLE_L[m.role] + (m.team.id === A.team.id ? '・表示中' : '') + '</small></span></button>'; });
   h += '<div class="tools"><button data-onboard>チームを作る・参加する</button></div>';
   if (A.role === 'admin') { if (!form || form.kind !== 'team') form = { kind: 'team', name: A.team.name }; h += '<div class="sl">チーム名の変更</div><label class="fld2"><input data-f="name" maxlength="60" value="' + esc(form.name) + '"></label><button class="btn ghost" data-renameteam>チーム名を保存</button>'; }
+  h += '<div class="sl">あそんで学ぶ</div>' + qaCard();
   h += '<div class="sl">アカウント</div><p class="hint" style="margin:0">' + esc(A.user.email || '') + '</p><button class="btn ghost" data-logout>ログアウト</button>';
   openSheet(h);
 }
