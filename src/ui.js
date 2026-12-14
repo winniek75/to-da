@@ -115,9 +115,17 @@ async function act(fn, okMsg) { // ボタンからの非同期処理の共通ラ
 /* ---------- 起動・チームの読み込み ---------- */
 export async function start(backend) {
   db = backend;
-  db.onAuth((ev, user) => { if (ev === 'SIGNED_OUT') { A.user = null; A.team = null; A.screen = 'auth'; E.setG(null); render(); } });
+  db.onAuth((ev, user) => {
+    if (ev === 'SIGNED_OUT') { A.user = null; A.team = null; A.screen = 'auth'; E.setG(null); render(); }
+    else if (ev === 'PASSWORD_RECOVERY' && A.authMode !== 'recover') { A.user = user; A.authMode = 'recover'; A.msg = ''; A.screen = 'auth'; render(); }
+  });
   try { A.user = await db.init(); } catch (_) { A.user = null; }
-  if (!A.user) { A.screen = 'auth'; render(); return; }
+  // 再設定メールのリンクから開かれたときは、まず新しいパスワードを決めてもらう
+  if (db.isRecovery()) { A.authMode = 'recover'; A.msg = ''; A.screen = 'auth'; render(); return; }
+  if (!A.user) {
+    if (db.linkError && db.linkError()) { A.msg = 'メールのリンクの有効期限が切れているか、すでに使われています。もう一度お試しください（パスワードの再設定は「パスワードを忘れた方」から）。'; A.msgOk = false; try { history.replaceState(null, '', location.pathname); } catch (_) { /* 無視 */ } }
+    A.screen = 'auth'; render(); return;
+  }
   await enter();
 }
 async function enter(teamId) {
@@ -168,12 +176,28 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { flush(); e.prevent
 
 /* ---------- ログイン・チーム作成 ---------- */
 function vAuth() {
-  const up = A.authMode === 'up';
-  return '<div class="center"><form class="box" data-form="auth"><h1>TO-DA<small>投打｜野球スコア＆オーダー</small></h1><p>オーダーボード、スコアブック、成績、保護者への共有をひとつに。</p>' +
+  const mode = A.authMode, up = mode === 'up';
+  const head = '<div class="center"><form class="box" data-form="auth"><h1>TO-DA<small>投打｜野球スコア＆オーダー</small></h1>';
+  const msg = A.msg ? '<div class="msg' + (A.msgOk ? ' ok' : '') + '">' + esc(A.msg) + '</div>' : '';
+  const dis = A.busy ? ' disabled' : '';
+  if (mode === 'forgot') {
+    return head + '<p>登録したメールアドレスに、パスワードを決め直すためのリンクを送ります。</p>' +
+      '<label class="fld2">メールアドレス<input type="email" id="f-email" autocomplete="email" required></label>' +
+      '<button class="btn" type="submit"' + dis + '>再設定のメールを送る</button>' + msg +
+      '<button type="button" class="lnk" data-authmode="in">ログインにもどる</button></form></div>';
+  }
+  if (mode === 'recover') {
+    return head + '<p>新しいパスワードを決めてください。保存すると、そのままログインした状態になります。</p>' +
+      '<label class="fld2">新しいパスワード（6文字以上）<input type="password" id="f-pw" autocomplete="new-password" minlength="6" required></label>' +
+      '<label class="fld2">もう一度入力<input type="password" id="f-pw2" autocomplete="new-password" minlength="6" required></label>' +
+      '<button class="btn" type="submit"' + dis + '>新しいパスワードを保存</button>' + msg +
+      '<button type="button" class="lnk" data-authmode="in">ログインにもどる</button></form></div>';
+  }
+  return head + '<p>オーダーボード、スコアブック、成績、保護者への共有をひとつに。</p>' +
     '<label class="fld2">メールアドレス<input type="email" id="f-email" autocomplete="email" required></label>' +
     '<label class="fld2">パスワード' + (up ? '（6文字以上）' : '') + '<input type="password" id="f-pw" autocomplete="' + (up ? 'new-password' : 'current-password') + '" minlength="6" required></label>' +
-    '<button class="btn" type="submit"' + (A.busy ? ' disabled' : '') + '>' + (up ? 'アカウントを作る' : 'ログイン') + '</button>' +
-    (A.msg ? '<div class="msg' + (A.msgOk ? ' ok' : '') + '">' + esc(A.msg) + '</div>' : '') +
+    '<button class="btn" type="submit"' + dis + '>' + (up ? 'アカウントを作る' : 'ログイン') + '</button>' + msg +
+    (up ? '' : '<button type="button" class="lnk" data-authmode="forgot">パスワードを忘れた方</button>') +
     '<button type="button" class="lnk" data-authmode="' + (up ? 'in' : 'up') + '">' + (up ? 'アカウントをお持ちの方はログイン' : 'はじめての方はアカウントを作る') + '</button></form></div>';
 }
 function vOnboard() {
@@ -737,7 +761,10 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t || t.disabled) return; const d = t.dataset, g = E.G;
   if (!isEd() && A.screen === 'app' && EDIT.some((k) => k in d)) return;
   let rec = false; // 試合の記録が変わったら保存する
-  if (d.authmode) { A.authMode = d.authmode; A.msg = ''; }
+  if (d.authmode) {
+    if (A.authMode === 'recover' && A.user) { const m = d.authmode; act(async () => { await db.signOut(); A.authMode = m; A.screen = 'auth'; }); return; } // 再設定をやめたら、リンクで入った状態も閉じる
+    A.authMode = d.authmode; A.msg = '';
+  }
   else if ('logout' in d) { closeSheet(); db.signOut().then(() => { A.user = null; A.team = null; A.screen = 'auth'; A.msg = ''; E.setG(null); render(); }); return; }
   else if ('backapp' in d) { A.screen = 'app'; A.msg = ''; }
   else if ('onboard' in d) { closeSheet(); A.screen = 'onboard'; A.msg = ''; }
@@ -879,7 +906,23 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('submit', (e) => {
   const f = e.target.closest('form'); if (!f) return; e.preventDefault(); const kind = f.dataset.form;
-  if (kind === 'auth') {
+  if (kind === 'auth' && A.authMode === 'forgot') {
+    const email = $('#f-email').value.trim(); A.msg = '';
+    act(async () => {
+      try { await db.sendReset(email); A.msg = email + ' 宛てに再設定のメールを送りました。メール内のリンクを開いて、新しいパスワードを決めてください。届かないときは迷惑メールのフォルダも確認してください。'; A.msgOk = true; }
+      catch (er) { A.msg = er.message; A.msgOk = false; }
+    });
+  } else if (kind === 'auth' && A.authMode === 'recover') {
+    const pw = $('#f-pw').value, pw2 = $('#f-pw2').value; A.msg = '';
+    if (pw !== pw2) { A.msg = '2回入力したパスワードが一致しません。'; A.msgOk = false; render(); return; }
+    act(async () => {
+      try {
+        A.user = await db.updatePassword(pw); A.authMode = 'in';
+        try { history.replaceState(null, '', location.pathname); } catch (_) { /* 無視 */ }
+        toast('新しいパスワードを保存しました'); await enter();
+      } catch (er) { A.msg = er.message; A.msgOk = false; }
+    });
+  } else if (kind === 'auth') {
     const email = $('#f-email').value.trim(), pw = $('#f-pw').value; A.msg = '';
     act(async () => {
       try {

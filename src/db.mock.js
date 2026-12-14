@@ -8,6 +8,11 @@ export function onAuth(cb) { authCb = cb; }
 export async function signIn(email, pw) { const u = Object.keys(T.users).find((k) => T.users[k] === email); if (!u) throw new Error('メールアドレスかパスワードが違います。'); uid = u; return { id: uid, email }; }
 export async function signUp(email) { uid = id(); T.users[uid] = email; return { user: { id: uid, email }, needConfirm: false }; }
 export async function signOut() { uid = null; authCb('SIGNED_OUT', null); }
+// ?mock=1&recovery=1 で「メールのリンクから戻ってきた」状態を試せる
+export function isRecovery() { return new URLSearchParams(location.search).has('recovery'); }
+export function linkError() { return new URLSearchParams(location.search).has('linkerror'); }
+export async function sendReset() { /* 仮のデータベースではメールは送らない */ }
+export async function updatePassword() { if (!uid) { uid = id(); T.users[uid] = 'test@example.com'; } return { id: uid, email: T.users[uid] }; }
 export async function myTeams() { return T.members.filter((m) => m.user_id === uid).map((m) => ({ team: clone(T.teams.find((t) => t.id === m.team_id)), role: m.role, player_id: m.player_id, display_name: m.display_name })); }
 export async function createTeam(name) { const t = { id: id(), name, pitch_limit: 70, perm: { live: true, stats: 'all', photo: true, skill: false, memo: false }, lineup: [] }; T.teams.push(t); T.members.push({ team_id: t.id, user_id: uid, role: 'admin', player_id: null, display_name: '管理者' }); return clone(t); }
 export async function joinTeam(code, name) { const i = T.invites.find((x) => x.code === code.trim()); if (!i) throw new Error('招待コードが違うか、有効期限が切れています。'); if (T.members.find((m) => m.team_id === i.team_id && m.user_id === uid)) return null; T.members.push({ team_id: i.team_id, user_id: uid, role: i.role, player_id: i.player_id, display_name: name || '' }); return i.team_id; }
