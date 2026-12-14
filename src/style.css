@@ -215,6 +215,8 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .btn[disabled]{opacity:.4}
 .lnk{display:block;margin:14px auto 0;font-size:13px;font-weight:700;text-decoration:underline}
 .msg{font-size:13px;border-left:2px solid var(--red);padding:2px 0 2px 10px;margin-top:14px;color:var(--red)}
+.legal{font-size:12px;color:var(--mute);text-align:center;margin:22px 0 0;line-height:1.7}.legal a{color:var(--mute)}
+.mlinks{display:flex;flex-direction:column;gap:10px;font-size:14px;font-weight:700}.mlinks a{color:var(--ink)}
 .msg.ok{border-color:var(--ball);color:var(--ink)}
 .or{border-top:1px solid var(--line);margin:28px 0 4px;padding-top:20px;font-weight:900}
 .chk{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:12px}

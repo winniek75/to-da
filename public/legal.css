@@ -1,0 +1,22 @@
+/* 利用規約・プライバシーポリシー（ログインしなくても読める静的ページ） */
+:root{--paper:#f4f2ea;--card:#fffefb;--ink:#17191a;--mute:#74797a;--line:#dad6c9;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 15px/1.85 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:20px 18px 56px}
+.top{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.logo{font:800 17px/1 "Archivo",sans-serif;letter-spacing:.2em;color:var(--ink);text-decoration:none}
+.logo small{font:700 11px "Zen Kaku Gothic New",sans-serif;letter-spacing:.2em;margin-left:6px;color:var(--mute)}
+.top .back{margin-left:auto;font-size:13px;font-weight:700;color:var(--ink)}
+h1{font-size:22px;font-weight:900;margin:28px 0 4px;line-height:1.4}
+.date{font-size:13px;color:var(--mute);margin:0 0 20px}
+h2{font-size:16px;font-weight:900;margin:30px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+p,li{font-size:14.5px}
+ol,ul{padding-left:1.6em;margin:8px 0}
+li{margin:4px 0}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13.5px;background:var(--card)}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top;line-height:1.6}
+th{background:#e9e5d9;font-weight:700}
+.tbl{overflow-x:auto}
+.contact{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin-top:10px}
+.links{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;display:flex;gap:18px;flex-wrap:wrap}
+a{color:var(--ink)}
