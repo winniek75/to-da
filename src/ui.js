@@ -175,6 +175,10 @@ setInterval(async () => {
 window.addEventListener('beforeunload', (e) => { if (dirty) { flush(); e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- ログイン・チーム作成 ---------- */
+// 利用規約・プライバシーポリシー（public/ の静的ページ。ログインしなくても読める）
+const TERMS_A = '<a href="/terms.html" target="_blank" rel="noopener">利用規約</a>';
+const PRIVACY_A = '<a href="/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>';
+const CONTACT = 'to-da@leapxwise.com';
 function vAuth() {
   const mode = A.authMode, up = mode === 'up';
   const head = '<div class="center"><form class="box" data-form="auth"><h1>TO-DA<small>投打｜野球スコア＆オーダー</small></h1>';
@@ -198,7 +202,8 @@ function vAuth() {
     '<label class="fld2">パスワード' + (up ? '（6文字以上）' : '') + '<input type="password" id="f-pw" autocomplete="' + (up ? 'new-password' : 'current-password') + '" minlength="6" required></label>' +
     '<button class="btn" type="submit"' + dis + '>' + (up ? 'アカウントを作る' : 'ログイン') + '</button>' + msg +
     (up ? '' : '<button type="button" class="lnk" data-authmode="forgot">パスワードを忘れた方</button>') +
-    '<button type="button" class="lnk" data-authmode="' + (up ? 'in' : 'up') + '">' + (up ? 'アカウントをお持ちの方はログイン' : 'はじめての方はアカウントを作る') + '</button></form></div>';
+    '<button type="button" class="lnk" data-authmode="' + (up ? 'in' : 'up') + '">' + (up ? 'アカウントをお持ちの方はログイン' : 'はじめての方はアカウントを作る') + '</button>' +
+    '<p class="legal">' + (up ? 'アカウントを作ると、' + TERMS_A + 'と' + PRIVACY_A + 'に同意したことになります。' : TERMS_A + '・' + PRIVACY_A) + '</p></form></div>';
 }
 function vOnboard() {
   return '<div class="center"><div class="box"><h1>TO-DA<small>チームをえらぶ</small></h1>' +
@@ -673,6 +678,7 @@ function menuSheet() {
   h += '<div class="tools"><button data-onboard>チームを作る・参加する</button></div>';
   if (A.role === 'admin') { if (!form || form.kind !== 'team') form = { kind: 'team', name: A.team.name }; h += '<div class="sl">チーム名の変更</div><label class="fld2"><input data-f="name" maxlength="60" value="' + esc(form.name) + '"></label><button class="btn ghost" data-renameteam>チーム名を保存</button>'; }
   h += '<div class="sl">あそんで学ぶ</div>' + qaCard();
+  h += '<div class="sl">このアプリについて</div><div class="mlinks">' + TERMS_A + PRIVACY_A + '<a href="mailto:' + CONTACT + '">お問い合わせ（' + CONTACT + '）</a></div>';
   h += '<div class="sl">アカウント</div><p class="hint" style="margin:0">' + esc(A.user.email || '') + '</p><button class="btn ghost" data-logout>ログアウト</button>';
   openSheet(h);
 }
