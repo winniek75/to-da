@@ -41,3 +41,7 @@ export async function qaIssue(pid) {
   return code;
 }
 export async function qaRevoke(pid) { QA.links = QA.links.filter((l) => l.player_id !== pid); }
+// 保護者の閲覧数（仮のデータベースでは、閲覧メンバーが見た試合をメモリに残す）
+const VIEWS = [];
+export async function logView(gid) { const g = T.games.find((x) => x.id === gid); const m = g && T.members.find((x) => x.team_id === g.team_id && x.user_id === uid); if (!m || m.role !== 'viewer') return; if (!VIEWS.find((v) => v.game_id === gid && v.user_id === uid)) VIEWS.push({ game_id: gid, user_id: uid, team_id: g.team_id, last_at: new Date().toISOString() }); }
+export async function gameViews(tid) { return clone(VIEWS.filter((v) => v.team_id === tid)); }

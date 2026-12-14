@@ -145,12 +145,30 @@ async function openTeam(m) {
   try { localStorage.setItem('toda:team', A.team.id); } catch (_) { /* 無視 */ }
   E.setPlayers(d.players); E.setTeamName(A.team.name); E.setLineup(A.team.lineup); E.setG(null);
   A.live = A.games.find((g) => g.status === 'live') || null;
-  YEAR = cardYear = E.seasonOf(today()); bookGame = null; pending = null; statSub = 'season'; bookTeam = 1; form = null; qa = null;
+  YEAR = cardYear = E.seasonOf(today()); bookGame = null; pending = null; statSub = 'season'; bookTeam = 1; form = null; qa = null; A.views = {}; seen.clear(); viewsAt = 0;
   if (A.live) await loadLive();
+  if (A.role !== 'viewer') loadViews();
   view = A.role === 'viewer' ? 'board' : (A.live ? 'input' : 'board');
   const h = (location.hash || '').slice(1); if ({ board: 1, input: 1, book: 1, stats: 1 }[h]) view = h;
   A.screen = 'app'; render();
 }
+// 保護者の閲覧数：閲覧メンバーが試合を開いたら1回だけ残す（同じ試合はこの画面を開いている間は数え直さない）
+const seen = new Set();
+function trackView() {
+  if (A.screen !== 'app' || A.role !== 'viewer' || !seeLive()) return;
+  const c = view === 'book' ? bookCtx() : (A.live ? { meta: A.live } : null);
+  const id = c && c.meta && c.meta.id; if (!id || seen.has(id)) return;
+  seen.add(id); db.logView(id).catch(() => { seen.delete(id); });
+}
+// 管理者・編集者向け：試合ごとに「見た保護者」の人数を読む（読めなくても画面はそのまま使える）
+let viewsAt = 0;
+function loadViews() {
+  if (!A.team || A.role === 'viewer' || Date.now() - viewsAt < 30000) return; viewsAt = Date.now();
+  const tid = A.team.id;
+  db.gameViews(tid).then((rows) => { if (!A.team || A.team.id !== tid) return; const m = {}; (rows || []).forEach((r) => { if (A.members.some((x) => x.user_id === r.user_id && x.role === 'viewer')) m[r.game_id] = (m[r.game_id] || 0) + 1; }); A.views = m; if (A.screen === 'app' && !sheetOpen()) render(); }).catch(() => { viewsAt = 0; });
+}
+const viewerCount = () => A.members.filter((x) => x.role === 'viewer').length;
+const viewsTxt = (id) => { const n = viewerCount(); return n ? '見た保護者 ' + ((A.views || {})[id] || 0) + '/' + n + '人' : ''; };
 async function loadLive() {
   let st = null;
   try { st = await db.loadState(A.live.id); } catch (_) { st = null; }
@@ -427,7 +445,7 @@ function vBook() {
   for (let i = 0; i < 9; i++) { rows[i] = {}; g.pa.forEach((x, k) => { if (x.t !== t || x.i !== i) return; (rows[i][x.inn] || (rows[i][x.inn] = [])).push(k); }); for (let k = 1; k <= nInn; k++) wid[k] = Math.max(wid[k], (rows[i][k] || []).length + (c.live && bt === t && g.inn === k && g.bat[t] === i ? 1 : 0)); }
   const endIx = {}; g.pa.forEach((x, k) => { if (x.t === t && !(g.inn === x.inn && bt === t && c.live)) endIx[x.inn] = k; }); const ends = {}; Object.keys(endIx).forEach((k) => { ends[endIx[k]] = 1; });
   const firstPa = (i) => { for (let k = 1; k <= nInn; k++) if (rows[i][k]) return g.pa[rows[i][k][0]]; return null; };
-  let h = sel(label) + scoreboard(g, names, !c.live) + '<h2>スコアブック<small>マスを押すと一球ごとの流れ、名前を押すと代打・代走などの出場の流れが見られます</small></h2><div class="seg">' + [1, 0].map((k) => '<button data-team="' + k + '" aria-pressed="' + (t === k) + '">' + esc(names[k]) + '</button>').join('') + '</div><div class="scroll"><table class="bk"><tr><th>打順</th>';
+  let h = sel(label) + scoreboard(g, names, !c.live) + '<p class="made">' + (isEd() && viewsTxt(c.meta.id) ? '<span>' + viewsTxt(c.meta.id) + '</span>' : '<span></span>') + '<a href="/" target="_blank" rel="noopener">TO-DA 投打で記録</a></p>' + '<h2>スコアブック<small>マスを押すと一球ごとの流れ、名前を押すと代打・代走などの出場の流れが見られます</small></h2><div class="seg">' + [1, 0].map((k) => '<button data-team="' + k + '" aria-pressed="' + (t === k) + '">' + esc(names[k]) + '</button>').join('') + '</div><div class="scroll"><table class="bk"><tr><th>打順</th>';
   for (let k = 1; k <= nInn; k++) h += '<th colspan="' + wid[k] + '"' + (c.live && g.inn === k ? ' class="cur"' : '') + '>' + k + '回</th>'; h += '</tr>';
   for (let i = 0; i < 9; i++) {
     const subs = (g.subs || []).filter((e) => e.kind === 'sub' && (e.t == null ? 1 : e.t) === t && e.i === i);
@@ -465,7 +483,7 @@ function cellSheet(k) {
 }
 function gRow(g, attr) {
   const live = g.status === 'live', sc = live && E.G ? liveScore() : [g.us, g.them], w = live ? '中' : sc[0] > sc[1] ? '勝' : sc[0] < sc[1] ? '負' : '分';
-  return '<button class="grow" ' + attr + '><span class="d">' + (live ? '記録中' : fmtDate(g.played_on)) + '</span><span class="info"><b>' + esc(g.opponent || '相手チーム') + '</b><small>' + esc(g.kind) + '</small></span><span class="sc">' + sc[0] + ' - ' + sc[1] + '</span><span class="rs ' + (w === '勝' ? 'w' : '') + '">' + w + '</span></button>';
+  return '<button class="grow" ' + attr + '><span class="d">' + (live ? '記録中' : fmtDate(g.played_on)) + '</span><span class="info"><b>' + esc(g.opponent || '相手チーム') + '</b><small>' + esc(g.kind) + (isEd() && viewsTxt(g.id) ? (g.kind ? '・' : '') + viewsTxt(g.id) : '') + '</small></span><span class="sc">' + sc[0] + ' - ' + sc[1] + '</span><span class="rs ' + (w === '勝' ? 'w' : '') + '">' + w + '</span></button>';
 }
 function pickSheet() {
   let h = '<h3>試合を選ぶ' + X + '</h3>';
@@ -757,6 +775,7 @@ function render() {
   root.innerHTML = '<div id="app"><header><div class="logo">TO-DA<small>投打</small></div><span class="tn">' + esc(A.team.name) + '</span>' + (A.role !== 'viewer' ? '<span class="sv ' + (A.saving === 'ok' ? '' : A.saving) + '"></span><div class="seg" aria-label="表示の切り替え"><button data-role="editor" aria-pressed="' + !A.preview + '">編集</button><button data-role="viewer" aria-pressed="' + A.preview + '">閲覧</button></div>' + (A.preview ? '' : '<button class="gear" data-share>共有</button>') : '') + '<button class="gear" data-menu aria-label="メニュー">≡</button></header><main id="main">' +
     { board: vBoard, input: vInput, book: vBook, stats: vStats }[view]() + '</main><nav role="tablist" style="grid-template-columns:repeat(' + tabs.length + ',1fr)">' + tabs.map((t) => '<button role="tab" data-v="' + t[0] + '" aria-selected="' + (view === t[0]) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">' + t[2] + '</svg>' + t[1] + '</button>').join('') + '</nav></div>';
   root.dataset.view = view; if (same) $('#main').scrollTop = keep;
+  trackView();
   const sc = $('.scroll'); if (sc && view === 'book') { const cur = sc.querySelector('th.cur'); if (same && bookScroll != null) sc.scrollLeft = bookScroll; else if (cur) { const pv = cur.previousElementSibling, nmw = sc.querySelector('th').offsetWidth; sc.scrollLeft = Math.max(0, (pv && pv.cellIndex > 0 ? pv : cur).offsetLeft - nmw); } }
 }
 
@@ -777,7 +796,7 @@ document.addEventListener('click', (e) => {
   else if (d.teamOpen) { closeSheet(); const m = A.teams.find((x) => x.team.id === d.teamOpen); if (m && m.team.id !== A.team.id) { act(() => openTeam(m)); return; } }
   else if ('menu' in d) { menuSheet(); return; }
   else if ('renameteam' in d) { const name = (form.name || '').trim(); if (!name) return; act(async () => { A.team = await db.updateTeam(A.team.id, { name }); E.setTeamName(name); A.teams.forEach((m) => { if (m.team.id === A.team.id) m.team = A.team; }); closeSheet(); }, 'チーム名を変更しました'); return; }
-  else if (d.v) { view = d.v; pending = null; try { history.replaceState(null, '', '#' + view); } catch (_) { /* 無視 */ } }
+  else if (d.v) { view = d.v; pending = null; if (view === 'book') loadViews(); try { history.replaceState(null, '', '#' + view); } catch (_) { /* 無視 */ } }
   else if (d.role) { A.preview = d.role === 'viewer'; closeSheet(); }
   else if (d.year) YEAR = +d.year;
   else if (d.sub) { statSub = d.sub; view = 'stats'; closeSheet(); }

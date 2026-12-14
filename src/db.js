@@ -150,3 +150,8 @@ export async function qaProgress(teamId) {
 }
 export async function qaIssue(playerId) { return q(sb.rpc('qa_issue_code', { p_player: playerId })); }
 export async function qaRevoke(playerId) { await q(sb.from('qa_links').delete().eq('player_id', playerId)); }
+
+// 保護者（閲覧メンバー）が試合を見たことを残す。数えるのはサーバー側で、閲覧メンバーのときだけ
+export async function logView(gameId) { const { error } = await sb.rpc('log_game_view', { p_game: gameId }); if (error) fail(error); }
+// 試合ごとの「見た保護者」（管理者・編集者だけが読める）
+export async function gameViews(teamId) { return q(sb.from('game_views').select('game_id,user_id,last_at').eq('team_id', teamId)); }
