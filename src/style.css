@@ -297,3 +297,6 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .qcat div{display:grid;grid-template-columns:7.5em 1fr 3.5em;align-items:center;gap:8px;padding:5px 0;font-size:13px;font-weight:700}
 .qcat .qbar{width:100%;height:8px}.qcat b{font:600 13px var(--num);font-stretch:80%;text-align:right;color:var(--mute)}
 .code2{display:block;padding:10px;border:1px dashed var(--ink);border-radius:4px;text-align:center;font:700 26px var(--num);letter-spacing:4px;user-select:all}
+/* スコアボードの下：見た保護者の人数（管理者・編集者だけ）と「TO-DA 投打で記録」 */
+.made{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 2px 0;font-size:11px;color:var(--mute)}
+.made a{color:var(--mute);text-decoration:none;font-weight:700;letter-spacing:.02em}
