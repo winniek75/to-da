@@ -2,6 +2,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
+// 再設定メールのリンクから開かれたか（ライブラリがURLを読み取って消す前に見ておく）
+const openedFromRecovery = /type=recovery/.test(location.hash) || /type=recovery/.test(location.search);
+// メールのリンクが期限切れ・使用済みだったとき、Supabase はURLに error_code を付けて戻してくる
+const linkFailed = /error_code=/.test(location.hash) || /error_code=/.test(location.search);
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const MSG = [
@@ -9,6 +13,9 @@ const MSG = [
   [/Email not confirmed/i, 'メールの確認がまだです。届いたメールのリンクを開いてからログインしてください。'],
   [/User already registered/i, 'このメールアドレスは登録済みです。ログインしてください。'],
   [/Password should be at least/i, 'パスワードは6文字以上にしてください。'],
+  [/New password should be different/i, '今と同じパスワードは使えません。別のパスワードにしてください。'],
+  [/Auth session missing|session.*(expired|not found)/i, '再設定のリンクの有効期限が切れています。もう一度「パスワードを忘れた方」からメールを送ってください。'],
+  [/only request this after|security purposes/i, '続けて送ることはできません。1分ほど待ってからもう一度お試しください。'],
   [/rate limit|too many/i, '短時間に操作が集中しました。少し待ってからもう一度お試しください。'],
   [/INVITE_INVALID/, '招待コードが違うか、有効期限が切れています。'],
   [/ADMIN_ROLE_FIXED/, '管理者の役割は、本人だけが変更できます。'],
@@ -36,6 +43,11 @@ export async function signUp(email, password) {
   return { user: data.session ? data.user : null, needConfirm: !data.session };
 }
 export async function signOut() { await sb.auth.signOut(); }
+// パスワード再設定：メールを送る → メールのリンクで戻ってきたら新しいパスワードを保存
+export function isRecovery() { return openedFromRecovery && !linkFailed; }
+export function linkError() { return linkFailed; }
+export async function sendReset(email) { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin }); if (error) fail(error); }
+export async function updatePassword(password) { const { data, error } = await sb.auth.updateUser({ password }); if (error) fail(error); return data.user; }
 
 export async function myTeams(uid) {
   const rows = await q(sb.from('memberships').select('role,player_id,display_name,teams(*)').eq('user_id', uid).order('created_at'));
