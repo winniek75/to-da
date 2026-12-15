@@ -196,3 +196,35 @@ test('投球の集計：試合の途中から回ごとの記録が始まった�
   assert.equal(tb[0].tot.p, 13); assert.equal(tb[0].tot.bf, 3); assert.equal(tb[0].tot.k, 1); assert.equal(tb[0].inns[1].b, 3);
   assert.equal(tb[1].tot.p, 18); assert.equal(tb[1].tot.bf, 4);
 });
+
+test('背番号：0 と 00 は別の番号', () => {
+  assert.equal(E.normNo('00'), '00'); assert.equal(E.normNo(' 7 '), '7'); assert.equal(E.normNo('０７'), '07'); assert.equal(E.normNo('1000'), null); assert.equal(E.normNo('a'), null); assert.equal(E.normNo(''), null);
+  const ps = [{ id: 'a', no: '10' }, { id: 'b', no: '00' }, { id: 'c', no: '0' }, { id: 'd', no: '1' }];
+  assert.deepEqual(ps.slice().sort(E.noCmp).map((p) => p.no), ['0', '00', '1', '10']);
+  assert.equal(E.sameNo(ps, '00', 'x').id, 'b'); assert.equal(E.sameNo(ps, '0', 'x').id, 'c');
+  assert.equal(E.sameNo(ps, '00', 'b'), null); assert.equal(E.sameNo(ps, '000', 'x'), null);
+});
+
+test('試合後の訂正：結果を直すと安打・失策・得点・成績が数え直される', () => {
+  roster(); E.newGame({ opp: '相手', first: 1 });
+  E.play({ code: '1B', bt: 'G', seq: [8] }); E.play({ code: '1B', bt: 'G', seq: [7] }); E.play({ code: 'OUT', bt: 'F', seq: [8] });
+  E.play({ code: '2B', bt: 'L', seq: [9] }); E.play({ code: 'OUT', bt: 'G', seq: [6, 3] }); E.play({ code: 'K', kk: 'C' });
+  const g = JSON.parse(JSON.stringify(E.G));
+  assert.deepEqual(g.score[1], [1]); assert.equal(g.hits[1], 3);
+  // 1番のヒットは、本当はエラーだった
+  assert.equal(E.correctPa(g, 0, { code: 'E', bt: 'G', seq: [6] }), true);
+  assert.deepEqual([g.hits[1], g.errs[0], g.errs[1]], [2, 1, 0]);
+  assert.equal(E.line('p1', g).h, 0); assert.equal(E.line('p1', g).ab, 1);
+  // 2番は本当はホームインしていた → 戻す
+  E.correctPa(g, 1, { reached: 4 }); assert.deepEqual(g.score[1], [2]); assert.equal(E.line('p2', g).run, 1);
+  E.correctPa(g, 1, { reached: 3 }); assert.deepEqual(g.score[1], [1]); assert.equal(E.line('p2', g).run, 0);
+  // 4番の打点を直す・三振を空振りに
+  E.correctPa(g, 3, { rbi: 1 }); assert.equal(E.line('p4', g).rbi, 1);
+  E.correctPa(g, 5, { code: 'K', kk: 'S' }); assert.equal(g.pa[5].kk, 'S'); assert.equal(g.pa[5].outNo, 3);
+  // アウトをヒットに直すとアウトの順は消える
+  E.correctPa(g, 2, { code: '1B', reached: 1 }); assert.equal(g.pa[2].outNo, 0); assert.equal(g.hits[1], 3);
+  // 打者の取り違え
+  E.correctPa(g, 0, { pid: 'p9', name: '選手9' }); assert.equal(E.line('p9', g).pa, 1); assert.equal(E.line('p1', g).pa, 0);
+  assert.equal(E.total(1, g), 1);
+  assert.equal(E.correctPa(g, 99, { code: '1B' }), false);
+});
