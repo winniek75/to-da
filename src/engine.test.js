@@ -236,3 +236,14 @@ test('試合後の訂正：結果を直すと安打・失策・得点・成績�
   assert.equal(E.total(1, g), 1);
   assert.equal(E.correctPa(g, 99, { code: '1B' }), false);
 });
+
+test('試合中の訂正：直して、1つ戻すで取り消せる。塁にいる走者の位置は変えない', () => {
+  roster(); E.newGame({ opp: '相手', first: 1 });
+  E.play({ code: '1B', bt: 'G', seq: [8] }); E.play({ code: 'OUT', bt: 'F', seq: [8] });
+  assert.equal(E.onBase(0), true); assert.equal(E.onBase(1), false);
+  assert.equal(E.correctLive(0, { code: 'E', seq: [6], reached: 0 }), true);
+  assert.deepEqual([E.G.hits[1], E.G.errs[0], E.G.pa[0].reached, E.G.bases[0], E.G.outs], [0, 1, 1, 0, 1]);
+  assert.equal(E.line('p1').h, 0);
+  assert.equal(E.undo(), true); assert.deepEqual([E.G.hits[1], E.G.errs[0], E.G.pa[0].code], [1, 0, '1B']);
+  const n = E.H.length; assert.equal(E.correctLive(9, { code: '1B' }), false); assert.equal(E.H.length, n);
+});
