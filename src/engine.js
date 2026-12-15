@@ -327,6 +327,12 @@ export function recount(g) {
 }
 // 打席 k の記録を直す。c: {code, kk, bt, seq, note, rbi, reached(0〜4), outNo, pid, name}（省いた項目はそのまま）
 export const OUTC = { K: 1, OUT: 1, SAC: 1, SF: 1, DP: 1, OTHO: 1 };
+// 記録中の試合で打席 k を直す（「1つ戻す」で取り消せる）。いま塁にいる走者の位置は変えない
+export function onBase(k, g) { g = g || G; return !!g && g.bases.indexOf(k) >= 0; }
+export function correctLive(k, c) {
+  if (!G || !G.pa[k]) return false; c = Object.assign({}, c); if (onBase(k)) delete c.reached;
+  save(); if (correctPa(G, k, c)) return true; H.pop(); return false;
+}
 export function correctPa(g, k, c) {
   const x = g.pa[k]; if (!x || !CODE[c.code || x.code]) return false;
   ['code', 'bt', 'note', 'pid', 'name'].forEach((f) => { if (c[f] !== undefined) x[f] = c[f]; });
