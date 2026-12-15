@@ -135,6 +135,7 @@ async function enter(teamId) {
   A.screen = 'loading'; render();
   try {
     A.teams = await db.myTeams(A.user.id);
+    try { A.made = await db.myTeamCount(A.user.id); } catch (_) { A.made = 0; } // 自分が作ったチームの数（上限の案内用）
     if (!A.teams.length) { A.screen = 'onboard'; render(); return; }
     let saved = null; try { saved = localStorage.getItem('toda:team'); } catch (_) { /* 無視 */ }
     const pick = A.teams.find((t) => t.team.id === (teamId || saved)) || A.teams[0];
@@ -216,8 +217,10 @@ function vAuth() {
 }
 function vOnboard() {
   return '<div class="center"><div class="box"><h1>TO-DA<small>チームをえらぶ</small></h1>' +
-    '<form data-form="newteam"><div class="or" style="border:0;margin-top:22px;padding-top:0">新しいチームを作る</div><label class="fld2">チーム名<input id="f-team" maxlength="60" required placeholder="例：〇〇ファルコンズ"></label>' +
-    '<label class="chk"><input type="checkbox" id="f-sample">サンプル選手12人を入れて試す（あとで消せます）</label><button class="btn" type="submit"' + (A.busy ? ' disabled' : '') + '>チームを作る</button></form>' +
+    ((A.made || 0) >= db.TEAM_MAX
+      ? '<div class="or" style="border:0;margin-top:22px;padding-top:0">新しいチームを作る</div><p class="hint" style="margin:0">1つのアカウントで作れるチームは' + db.TEAM_MAX + 'つまでです（作成済み：' + A.made + 'つ）。3つ目からは、別のアカウントで作ってください。招待コードでの参加は、いくつでもできます。</p>'
+      : '<form data-form="newteam"><div class="or" style="border:0;margin-top:22px;padding-top:0">新しいチームを作る</div><label class="fld2">チーム名<input id="f-team" maxlength="60" required placeholder="例：〇〇ファルコンズ"></label>' +
+    '<label class="chk"><input type="checkbox" id="f-sample">サンプル選手12人を入れて試す（あとで消せます）</label><button class="btn" type="submit"' + (A.busy ? ' disabled' : '') + '>チームを作る</button><p class="hint">1つのアカウントで作れるチームは' + db.TEAM_MAX + 'つまでです（高学年・低学年など）。</p></form>') +
     '<form data-form="join"><div class="or">招待コードで参加する</div><label class="fld2">招待コード<input id="f-code" autocapitalize="characters" required></label><label class="fld2">表示名<input id="f-dn" maxlength="40" placeholder="例：関（保護者）"></label><button class="btn ghost" type="submit"' + (A.busy ? ' disabled' : '') + '>参加する</button></form>' +
     (A.msg ? '<div class="msg">' + esc(A.msg) + '</div>' : '') + (A.team ? '<button class="lnk" data-backapp>もどる</button>' : '<button class="lnk" data-logout>ログアウト</button>') + '</div></div>';
 }

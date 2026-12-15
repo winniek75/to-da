@@ -18,6 +18,7 @@ const MSG = [
   [/only request this after|security purposes/i, '続けて送ることはできません。1分ほど待ってからもう一度お試しください。'],
   [/rate limit|too many/i, '短時間に操作が集中しました。少し待ってからもう一度お試しください。'],
   [/INVITE_INVALID/, '招待コードが違うか、有効期限が切れています。'],
+  [/TEAM_LIMIT/, '1つのアカウントで作れるチームは2つまでです。3つ目からは、別のアカウントで作ってください。'],
   [/ADMIN_ROLE_FIXED/, '管理者の役割は、本人だけが変更できます。'],
   [/LAST_ADMIN/, '管理者が1人だけのときは、管理者をおりられません。先に別の人を管理者にしてください。'],
   [/duplicate key/i, 'すでに登録されています。'],
@@ -49,6 +50,9 @@ export function linkError() { return linkFailed; }
 export async function sendReset(email) { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin }); if (error) fail(error); }
 export async function updatePassword(password) { const { data, error } = await sb.auth.updateUser({ password }); if (error) fail(error); return data.user; }
 
+// 自分が作ったチームの数（上限は2つ。データベース側でも止めている）
+export const TEAM_MAX = 2;
+export async function myTeamCount(uid) { const { count, error } = await sb.from('teams').select('id', { count: 'exact', head: true }).eq('created_by', uid); if (error) fail(error); return count || 0; }
 export async function myTeams(uid) {
   const rows = await q(sb.from('memberships').select('role,player_id,display_name,teams(*)').eq('user_id', uid).order('created_at'));
   return rows.filter((r) => r.teams).map((r) => ({ team: r.teams, role: r.role, player_id: r.player_id, display_name: r.display_name }));
