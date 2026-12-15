@@ -297,3 +297,11 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .qcat div{display:grid;grid-template-columns:7.5em 1fr 3.5em;align-items:center;gap:8px;padding:5px 0;font-size:13px;font-weight:700}
 .qcat .qbar{width:100%;height:8px}.qcat b{font:600 13px var(--num);font-stretch:80%;text-align:right;color:var(--mute)}
 .code2{display:block;padding:10px;border:1px dashed var(--ink);border-radius:4px;text-align:center;font:700 26px var(--num);letter-spacing:4px;user-select:all}
+
+/* 複数チーム：ヘッダーのチーム名（押すと切り替え） */
+header button.tn{background:none;border:0;padding:4px 0;text-align:left;cursor:pointer;font-family:inherit}
+header button.tn span{font-size:10px}
+.rrow[aria-pressed="true"]{border-color:var(--ink)}
+.rates{display:flex;gap:16px;margin:4px 0 8px;font-size:12px}
+.rates span{display:flex;flex-direction:column}.rates small{color:var(--mute);font-size:10px}.rates b{font-size:16px}
+h3.sub{font-size:14px;margin:18px 0 8px}h3.sub small{font-size:11px;color:var(--mute);font-weight:500;margin-left:8px}

@@ -253,7 +253,7 @@ export function slotHistory(g, t, i, startName) {
 export function pitchTable(g, team) {
   g = g || G; const out = {}, order = [];
   const row = (name) => { if (!out[name]) { out[name] = {}; order.push(name); } return out[name]; };
-  const cell = (name, inn) => { const r = row(name); return r[inn] || (r[inn] = { p: 0, s: 0, b: 0, bf: 0, h: 0, k: 0, bb: 0, r: 0 }); };
+  const cell = (name, inn) => { const r = row(name); return r[inn] || (r[inn] = { p: 0, s: 0, b: 0, bf: 0, h: 0, k: 0, bb: 0, r: 0, sw: 0 }); };
   const pc = (g.pcBy && g.pcBy[team]) || {}, names = Object.keys(pc), pin = (g.pin && g.pin[team]) || {}, fallback = names.length === 1 ? names[0] : (team === 1 ? '投手' : '相手投手');
   // 回ごとの球数が残っていない分（以前の形式や、試合の途中でアプリが新しくなった場合）は、投手ごとの合計との差から割り当てる
   const rest = {}; names.forEach((n) => { let used = 0; Object.keys(pin[n] || {}).forEach((k) => { used += pin[n][k][0]; }); rest[n] = pc[n] - used; });
@@ -263,11 +263,14 @@ export function pitchTable(g, team) {
     if (x.t !== 1 - team) return; let name = x.pn;
     if (!name) { name = oldName(); const c0 = cell(name, x.inn); c0.p += x.pit.length; x.pit.forEach((k) => { if (k === 'B' || k === 'D') c0.b++; else c0.s++; }); if (rest[name] != null) rest[name] -= x.pit.length; }
     const c = cell(name, x.inn);
+    x.pit.forEach((k) => { if (k === 'S') c.sw++; }); // 空振り（三振・振り逃げの最後の1球も含む）
     c.bf++; if (HITN[x.code]) c.h++; if (x.code === 'K' || x.code === 'KWP') c.k++; if ({ BB: 1, IBB: 1, HBP: 1 }[x.code]) c.bb++; if (x.scored) c.r++;
   });
+  // 記録中の打席の空振り（打席が終わる前の分）
+  if (g === G && g.seq && g.seq.length && team === 1 - batTeam(g)) { const c = cell(pitcherName(team), g.inn); g.seq.forEach((k) => { if (k === 'S') c.sw++; }); }
   const first = (n) => Math.min(...Object.keys(out[n]).map(Number));
   return order.map((name, ix) => ({ name, ix })).sort((u, v) => first(u.name) - first(v.name) || u.ix - v.ix).map(({ name }) => {
-    const inns = out[name], tot = { p: 0, s: 0, b: 0, bf: 0, h: 0, k: 0, bb: 0, r: 0 };
+    const inns = out[name], tot = { p: 0, s: 0, b: 0, bf: 0, h: 0, k: 0, bb: 0, r: 0, sw: 0 };
     Object.keys(inns).forEach((i) => { Object.keys(tot).forEach((k) => { tot[k] += inns[i][k]; }); });
     return { name, inns, tot };
   });
@@ -297,3 +300,8 @@ export function allLines(g) {
 // 年度（4月始まり）
 export function seasonOf(dateStr) { const d = new Date(dateStr + 'T00:00:00'); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; }
 export function avg(r) { return r.ab ? (r.h / r.ab).toFixed(3).replace(/^0/, '') : '---'; }
+// 投球の率（%・整数）。ストライク率＝ストライク÷球数（ファウル・打った球を含む）、ボール率＝ボール÷球数、空振り率＝空振り÷球数
+export function pitchRates(c) {
+  const p = c && c.p ? c.p : 0, f = (v) => (p ? Math.round(v / p * 100) : null);
+  return { strike: f(c ? c.s : 0), ball: f(c ? c.b : 0), swing: f(c ? c.sw || 0 : 0) };
+}
