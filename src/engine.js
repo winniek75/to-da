@@ -305,3 +305,39 @@ export function pitchRates(c) {
   const p = c && c.p ? c.p : 0, f = (v) => (p ? Math.round(v / p * 100) : null);
   return { strike: f(c ? c.s : 0), ball: f(c ? c.b : 0), swing: f(c ? c.sw || 0 : 0) };
 }
+
+// ---- 背番号（"0" と "00" は別の番号として扱うため、文字列で比べる） ----
+// 0〜999 の数字、または "00"〜"09" のような先頭0つきの番号。空は番号なし
+export function normNo(v) { const s = String(v == null ? '' : v).trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)); return /^[0-9]{1,3}$/.test(s) ? s : null; }
+// 並べる順：数の小さい順。同じ数なら "0" → "00" のように短いほうが先
+export function noCmp(a, b) { const x = String(a.no == null ? '' : a.no), y = String(b.no == null ? '' : b.no); return (parseInt(x, 10) || 0) - (parseInt(y, 10) || 0) || x.length - y.length || x.localeCompare(y); }
+// 同じ背番号の選手（自分以外）。"0" と "00" は別
+export function sameNo(players, no, exceptId) { const s = String(no); return players.find((p) => p.id !== exceptId && String(p.no) === s) || null; }
+
+// ---- 試合後の訂正 ----
+// 打席の記録から、安打数・失策数・回ごとの得点を数え直す（得点はその打席の走者がホームインした回に入る）
+export function recount(g) {
+  g.hits = [0, 0]; g.errs = [0, 0]; const runs = [{}, {}];
+  g.pa.forEach((x) => { if (HITN[x.code]) g.hits[x.t]++; if (x.code === 'E') g.errs[1 - x.t]++; if (x.scored) runs[x.t][x.inn] = (runs[x.t][x.inn] || 0) + 1; });
+  for (let t = 0; t < 2; t++) {
+    const sc = g.score[t], n = Math.max(sc.length, ...Object.keys(runs[t]).map(Number));
+    for (let k = 1; k <= n; k++) { const v = runs[t][k] || 0; if (sc[k - 1] != null || v) sc[k - 1] = v; }
+  }
+  return g;
+}
+// 打席 k の記録を直す。c: {code, kk, bt, seq, note, rbi, reached(0〜4), outNo, pid, name}（省いた項目はそのまま）
+export const OUTC = { K: 1, OUT: 1, SAC: 1, SF: 1, DP: 1, OTHO: 1 };
+export function correctPa(g, k, c) {
+  const x = g.pa[k]; if (!x || !CODE[c.code || x.code]) return false;
+  ['code', 'bt', 'note', 'pid', 'name'].forEach((f) => { if (c[f] !== undefined) x[f] = c[f]; });
+  if (c.seq) x.seq = c.seq.filter((q) => POS[q]);
+  if (c.rbi != null) x.rbi = Math.max(0, Math.min(4, +c.rbi || 0));
+  x.kk = x.code === 'K' ? (c.kk || x.kk || 'S') : '';
+  if (c.reached != null) {
+    x.reached = Math.max(0, Math.min(4, +c.reached || 0)); x.scored = x.reached === 4;
+    x.adv = x.adv.filter((a) => a.to <= x.reached); if (x.scored) x.rout = null;
+  }
+  if (c.outNo != null) x.outNo = OUTC[x.code] ? Math.max(0, Math.min(3, +c.outNo || 0)) : 0;
+  else if (!OUTC[x.code]) x.outNo = 0;
+  recount(g); return true;
+}
