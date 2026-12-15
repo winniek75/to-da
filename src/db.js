@@ -65,7 +65,8 @@ function mergePlayers(players, skills, memos, photos) {
   skills.forEach((r) => { sk[r.player_id] = r.skills; });
   memos.forEach((r) => { me[r.player_id] = r.memo; });
   photos.forEach((r) => { ph[r.player_id] = r.data; });
-  return players.map((p) => ({ id: p.id, no: p.no, name: p.name, grade: p.grade, bt: p.bt, pos: p.positions || [], sk: sk[p.id] || null, memo: me[p.id] != null ? me[p.id] : null, photo: ph[p.id] || null }));
+  // 背番号は文字列で持つ（"0" と "00" を区別するため）。no_label がない古い選手は数字の no を使う
+  return players.map((p) => ({ id: p.id, no: p.no_label != null && p.no_label !== '' ? p.no_label : String(p.no), name: p.name, grade: p.grade, bt: p.bt, pos: p.positions || [], sk: sk[p.id] || null, memo: me[p.id] != null ? me[p.id] : null, photo: ph[p.id] || null }));
 }
 export async function loadTeam(teamId) {
   const [team, players, skills, memos, photos, members, invites, games, lines] = await Promise.all([
@@ -93,7 +94,8 @@ export async function refresh(teamId) {
 export async function updateTeam(teamId, patch) { return q(sb.from('teams').update(patch).eq('id', teamId).select().single()); }
 
 export async function savePlayer(teamId, p) {
-  const row = { team_id: teamId, no: p.no || 0, name: p.name, grade: p.grade || '', bt: p.bt || '', positions: p.pos || [] };
+  const label = /^[0-9]{1,3}$/.test(String(p.no == null ? '' : p.no)) ? String(p.no) : null;
+  const row = { team_id: teamId, no: label ? parseInt(label, 10) : 0, no_label: label, name: p.name, grade: p.grade || '', bt: p.bt || '', positions: p.pos || [] };
   let id = p.id;
   if (id) await q(sb.from('players').update(row).eq('id', id));
   else id = (await q(sb.from('players').insert(row).select('id').single())).id;
@@ -115,8 +117,9 @@ export async function createGame(teamId, meta, state, lineup) {
   return game;
 }
 const lastPids = {};
-export async function saveGame(game, state, lines, patch) {
-  const prev = lastPids[game.id] || [];
+// prevIds：この試合ですでに成績が保存されている選手（試合後の訂正で打者を直したとき、外れた選手の成績を0にするため）
+export async function saveGame(game, state, lines, patch, prevIds) {
+  const prev = prevIds || lastPids[game.id] || [];
   const now = lines.map((l) => l.player_id);
   const zero = prev.filter((id) => now.indexOf(id) < 0).map((id) => ({ player_id: id, pa: 0, ab: 0, h: 0, rbi: 0, run: 0, bb: 0, k: 0, sb: 0 }));
   const rows = lines.concat(zero).map((l) => Object.assign({ game_id: game.id, team_id: game.team_id, season: game.season }, l));
@@ -127,6 +130,12 @@ export async function saveGame(game, state, lines, patch) {
   ]);
   lastPids[game.id] = now;
   return { game: g, lines: rows };
+}
+// 試合の情報（相手・日付・種類・大会名・会場）を直す。日付で年度が変わったら、成績の年度も合わせる
+export async function updateGame(game, patch) {
+  const g = await q(sb.from('games').update(patch).eq('id', game.id).select().single());
+  if (patch.season != null && patch.season !== game.season) await q(sb.from('game_lines').update({ season: patch.season }).eq('game_id', game.id));
+  return g;
 }
 export async function loadState(gameId) { return q(sb.from('game_states').select('state,lineup').eq('game_id', gameId).maybeSingle()); }
 export async function deleteGame(id) { await q(sb.from('games').delete().eq('id', id)); }
