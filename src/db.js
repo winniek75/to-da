@@ -66,7 +66,7 @@ function mergePlayers(players, skills, memos, photos) {
   memos.forEach((r) => { me[r.player_id] = r.memo; });
   photos.forEach((r) => { ph[r.player_id] = r.data; });
   // 背番号は文字列で持つ（"0" と "00" を区別するため）。no_label がない古い選手は数字の no を使う
-  return players.map((p) => ({ id: p.id, no: p.no_label != null && p.no_label !== '' ? p.no_label : String(p.no), name: p.name, grade: p.grade, bt: p.bt, pos: p.positions || [], sk: sk[p.id] || null, memo: me[p.id] != null ? me[p.id] : null, photo: ph[p.id] || null }));
+  return players.map((p) => ({ id: p.id, no: p.no_label != null && p.no_label !== '' ? p.no_label : String(p.no), name: p.name, grade: p.grade, bt: p.bt, pos: p.positions || [], sk: sk[p.id] || null, memo: me[p.id] != null ? me[p.id] : null, photo: ph[p.id] || null, link: p.link_id || null }));
 }
 export async function loadTeam(teamId) {
   const [team, players, skills, memos, photos, members, invites, games, lines] = await Promise.all([
@@ -96,6 +96,7 @@ export async function updateTeam(teamId, patch) { return q(sb.from('teams').upda
 export async function savePlayer(teamId, p) {
   const label = /^[0-9]{1,3}$/.test(String(p.no == null ? '' : p.no)) ? String(p.no) : null;
   const row = { team_id: teamId, no: label ? parseInt(label, 10) : 0, no_label: label, name: p.name, grade: p.grade || '', bt: p.bt || '', positions: p.pos || [] };
+  if ('link' in p) row.link_id = p.link || null; // ほかのチームの同じ選手とのひも付け（渡されたときだけ変える）
   let id = p.id;
   if (id) await q(sb.from('players').update(row).eq('id', id));
   else id = (await q(sb.from('players').insert(row).select('id').single())).id;
@@ -108,6 +109,24 @@ export async function savePlayer(teamId, p) {
 export async function setPhoto(teamId, pid, data) {
   if (data) await q(sb.from('player_photos').upsert({ player_id: pid, team_id: teamId, data }));
   else await q(sb.from('player_photos').delete().eq('player_id', pid));
+}
+// ---- 複数チーム：ほかのチームの選手を写す・同じ選手の成績を合わせる ----
+// 写す元のチームの名簿（自分が編集できるチームだけ。RLS で守られている）
+export async function teamPlayers(teamId) {
+  const [players, skills, memos, photos] = await Promise.all([
+    q(sb.from('players').select('*').eq('team_id', teamId).order('no')),
+    q(sb.from('player_skills').select('player_id,skills').eq('team_id', teamId)),
+    q(sb.from('player_memos').select('player_id,memo').eq('team_id', teamId)),
+    q(sb.from('player_photos').select('player_id,data').eq('team_id', teamId)),
+  ]);
+  return mergePlayers(players, skills, memos, photos);
+}
+export async function setLink(pid, link) { await q(sb.from('players').update({ link_id: link }).eq('id', pid)); }
+// ひも付いた選手が、ほかのチームでどう登録されているか（自分が入っているチームの分だけ返る）
+export async function linkedPlayers(links, teamId) {
+  if (!links.length) return [];
+  const rows = await q(sb.from('players').select('id,link_id,team_id,no,teams(name)').in('link_id', links).neq('team_id', teamId));
+  return rows.map((p) => ({ id: p.id, link: p.link_id, team_id: p.team_id, no: p.no, team: p.teams ? p.teams.name : '' }));
 }
 export async function deletePlayer(pid) { await q(sb.from('players').delete().eq('id', pid)); }
 

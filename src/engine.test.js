@@ -105,7 +105,7 @@ test('投球の集計：投手ごと・回ごと', () => {
   E.play({ code: '2B', bt: 'L', seq: [7] });                   // 二塁打 1球、1点
   E.play({ code: 'OUT', bt: 'G', seq: [6, 3] }); E.play({ code: 'OUT', bt: 'F', seq: [8] });
   let tb = E.pitchTable(E.G, 1); assert.equal(tb.length, 1); assert.equal(tb[0].name, '選手1');
-  assert.deepEqual(tb[0].inns[1], { p: 13, s: 7, b: 6, bf: 6, h: 2, k: 1, bb: 1, r: 1 });
+  assert.deepEqual(tb[0].inns[1], { p: 13, s: 7, b: 6, bf: 6, h: 2, k: 1, bb: 1, r: 1, sw: 2 });
   assert.equal(E.pc(1), 13);
   // 裏：相手投手
   E.play({ code: 'OUT', bt: 'G', seq: [6, 3] }); E.play({ code: 'OUT', bt: 'G', seq: [6, 3] }); E.play({ code: 'OUT', bt: 'G', seq: [6, 3] });
@@ -114,7 +114,7 @@ test('投球の集計：投手ごと・回ごと', () => {
   const l = E.LINEUP.map((x) => ({ pid: x.pid, pos: x.pos })); l[0].pos = 5; l[4].pos = 1; E.setLineup(l);
   E.pitch('S'); E.pitch('F'); E.pitch('F'); E.pitch('S');
   tb = E.pitchTable(E.G, 1); assert.equal(tb.length, 2); assert.equal(tb[1].name, '選手5');
-  assert.deepEqual(tb[1].inns[2], { p: 4, s: 4, b: 0, bf: 1, h: 0, k: 1, bb: 0, r: 0 }); assert.equal(tb[0].tot.p, 13);
+  assert.deepEqual(tb[1].inns[2], { p: 4, s: 4, b: 0, bf: 1, h: 0, k: 1, bb: 0, r: 0, sw: 2 }); assert.equal(tb[0].tot.p, 13);
   E.undo(); assert.equal(E.pitchTable(E.G, 1)[1].inns[2].p, 3);
   // 以前の形式（pin・pn なし）でも数えられる
   const old = JSON.parse(JSON.stringify(E.G)); delete old.pin; old.pa.forEach((x) => { delete x.pn; }); old.pcBy[1] = { '選手1': 13 };
@@ -195,6 +195,14 @@ test('投球の集計：試合の途中から回ごとの記録が始まった�
   assert.deepEqual(tb.map((x) => x.name), ['A投手', 'B投手']);
   assert.equal(tb[0].tot.p, 13); assert.equal(tb[0].tot.bf, 3); assert.equal(tb[0].tot.k, 1); assert.equal(tb[0].inns[1].b, 3);
   assert.equal(tb[1].tot.p, 18); assert.equal(tb[1].tot.bf, 4);
+});
+
+test('投手の率：ストライク率・ボール率・空振り率', () => {
+  assert.deepEqual(E.pitchRates({ p: 13, s: 7, b: 6, sw: 2 }), { strike: 54, ball: 46, swing: 15 });
+  assert.deepEqual(E.pitchRates({ p: 0, s: 0, b: 0, sw: 0 }), { strike: null, ball: null, swing: null });
+  // 記録中の打席の空振りも数える
+  roster(); E.newGame({ first: 0 }); E.pitch('S'); E.pitch('B');
+  assert.equal(E.pitchTable(E.G, 1)[0].tot.sw, 1);
 });
 
 test('背番号：0 と 00 は別の番号', () => {
