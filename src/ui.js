@@ -727,7 +727,7 @@ function shareSheet() {
     '<p class="hint">相手にコードを伝え、アプリでアカウントを作ったあと「招待コードで参加する」に入力してもらいます。個人成績を「本人の分だけ」にする場合は、選手をひも付けたコードを家庭ごとに作ってください。</p>';
   h += '<div class="sl">閲覧アカウントに見せる内容</div>';
   [['live', '試合の速報とスコアブック', '試合中の経過と、過去の試合の記録'], ['photo', '選手の写真', ''], ['skill', 'スキル評価', 'コーチがつけた5段階評価'], ['memo', 'コーチメモ', '指導用のメモ']].forEach((x) => { h += '<div class="trow"><span>' + x[1] + (x[2] ? '<small>' + x[2] + '</small>' : '') + '</span><button class="sw" role="switch" aria-checked="' + !!PERM()[x[0]] + '" data-perm="' + x[0] + '" aria-label="' + x[1] + '"></button></div>'; });
-  h += '<div class="trow" style="display:block"><span>個人成績</span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pstats="' + x[0] + '" aria-pressed="' + (PERM().stats === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div><p class="hint">右上の「閲覧」に切り替えると、閲覧アカウントからの見え方を確認できます。</p>';
+  h += '<div class="trow" style="display:block"><span>個人成績</span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pstats="' + x[0] + '" aria-pressed="' + (PERM().stats === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div><p class="hint">同じアカウントで作ったもう1つのチーム（高学年・低学年など）のメンバーも、ここで決めた内容を閲覧できます。</p><p class="hint">右上の「閲覧」に切り替えると、閲覧アカウントからの見え方を確認できます。</p>';
   openSheet(h, 'share');
 }
 function memberSheet(uid, cf) {
@@ -752,7 +752,7 @@ const qaCard = () => '<a class="qa" href="' + QA_URL + '" target="_blank" rel="n
 // ヘッダーのチーム名から：チームの切り替え
 function teamsSheet() {
   let h = '<h3>チームの切り替え' + X + '</h3>';
-  A.teams.forEach((m) => { h += '<button class="rrow" data-team-open="' + m.team.id + '"><span class="info"><b>' + esc(m.team.name) + '</b><small>' + ROLE_L[m.role] + (m.team.id === A.team.id ? '・表示中' : '') + '</small></span>' + (m.team.id === A.team.id ? '<span class="fit">表示中</span>' : '') + '</button>'; });
+  A.teams.forEach((m) => { h += '<button class="rrow" data-team-open="' + m.team.id + '"><span class="info"><b>' + esc(m.team.name) + '</b><small>' + ROLE_L[m.role] + (m.sibling ? '（同じクラブのチーム）' : '') + (m.team.id === A.team.id ? '・表示中' : '') + '</small></span>' + (m.team.id === A.team.id ? '<span class="fit">表示中</span>' : '') + '</button>'; });
   h += '<div class="tools"><button data-onboard>チームを作る・参加する</button></div><p class="hint">高学年・低学年などは、チームを分けて作ってください。名簿・試合・成績・保護者の閲覧がチームごとに分かれます。指導者は両方のチームに入れ、同じ選手は「＋ ほかのチームから」で両方に登録できます。</p>';
   openSheet(h);
 }
@@ -782,7 +782,7 @@ function importSheet() {
 }
 function menuSheet() {
   let h = '<h3>メニュー' + X + '</h3><div class="sl">チーム</div>';
-  A.teams.forEach((m) => { h += '<button class="rrow" data-team-open="' + m.team.id + '"><span class="info"><b>' + esc(m.team.name) + '</b><small>' + ROLE_L[m.role] + (m.team.id === A.team.id ? '・表示中' : '') + '</small></span></button>'; });
+  A.teams.forEach((m) => { h += '<button class="rrow" data-team-open="' + m.team.id + '"><span class="info"><b>' + esc(m.team.name) + '</b><small>' + ROLE_L[m.role] + (m.sibling ? '（同じクラブのチーム）' : '') + (m.team.id === A.team.id ? '・表示中' : '') + '</small></span></button>'; });
   h += '<div class="tools"><button data-onboard>チームを作る・参加する</button></div><p class="hint" style="margin:6px 0 0">高学年・低学年などは、チームを分けて作ると、名簿・試合・成績・保護者の閲覧が混ざりません。同じ選手は「＋ ほかのチームから」で両方に入れられます。</p>';
   if (A.role === 'admin') { if (!form || form.kind !== 'team') form = { kind: 'team', name: A.team.name }; h += '<div class="sl">チーム名の変更</div><label class="fld2"><input data-f="name" maxlength="60" value="' + esc(form.name) + '"></label><button class="btn ghost" data-renameteam>チーム名を保存</button>'; }
   h += '<div class="sl">あそんで学ぶ</div>' + qaCard();

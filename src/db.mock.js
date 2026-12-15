@@ -13,7 +13,12 @@ export function isRecovery() { return new URLSearchParams(location.search).has('
 export function linkError() { return new URLSearchParams(location.search).has('linkerror'); }
 export async function sendReset() { /* 仮のデータベースではメールは送らない */ }
 export async function updatePassword() { if (!uid) { uid = id(); T.users[uid] = 'test@example.com'; } return { id: uid, email: T.users[uid] }; }
-export async function myTeams() { return T.members.filter((m) => m.user_id === uid).map((m) => ({ team: clone(T.teams.find((t) => t.id === m.team_id)), role: m.role, player_id: m.player_id, display_name: m.display_name })); }
+export async function myTeams() {
+  const mine = T.members.filter((m) => m.user_id === uid).map((m) => ({ team: clone(T.teams.find((t) => t.id === m.team_id)), role: m.role, player_id: m.player_id, display_name: m.display_name }));
+  const owners = mine.map((m) => m.team.created_by);
+  const sib = T.teams.filter((t) => owners.indexOf(t.created_by) >= 0 && !mine.some((m) => m.team.id === t.id)).map((t) => ({ team: clone(t), role: 'viewer', player_id: null, display_name: '', sibling: true }));
+  return mine.concat(sib);
+}
 export const TEAM_MAX = 2;
 export async function myTeamCount() { return T.teams.filter((t) => t.created_by === uid).length; }
 export async function createTeam(name) { if (T.teams.filter((x) => x.created_by === uid).length >= TEAM_MAX) throw new Error('1つのアカウントで作れるチームは2つまでです。3つ目からは、別のアカウントで作ってください。'); const t = { id: id(), created_by: uid, name, pitch_limit: 70, perm: { live: true, stats: 'all', photo: true, skill: false, memo: false }, lineup: [] }; T.teams.push(t); T.members.push({ team_id: t.id, user_id: uid, role: 'admin', player_id: null, display_name: '管理者' }); return clone(t); }

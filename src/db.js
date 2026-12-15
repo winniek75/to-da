@@ -55,7 +55,11 @@ export const TEAM_MAX = 2;
 export async function myTeamCount(uid) { const { count, error } = await sb.from('teams').select('id', { count: 'exact', head: true }).eq('created_by', uid); if (error) fail(error); return count || 0; }
 export async function myTeams(uid) {
   const rows = await q(sb.from('memberships').select('role,player_id,display_name,teams(*)').eq('user_id', uid).order('created_at'));
-  return rows.filter((r) => r.teams).map((r) => ({ team: r.teams, role: r.role, player_id: r.player_id, display_name: r.display_name }));
+  const mine = rows.filter((r) => r.teams).map((r) => ({ team: r.teams, role: r.role, player_id: r.player_id, display_name: r.display_name }));
+  // 同じアカウントが作ったもう一方のチーム（高学年・低学年など）は、参加していなくても閲覧できる（RLS が見せる分だけ返る）
+  let all = []; try { all = await q(sb.from('teams').select('*').order('created_at')); } catch (_) { all = []; }
+  const sib = all.filter((t) => !mine.some((m) => m.team.id === t.id)).map((t) => ({ team: t, role: 'viewer', player_id: null, display_name: '', sibling: true }));
+  return mine.concat(sib);
 }
 export async function createTeam(name) { return q(sb.from('teams').insert({ name }).select().single()); }
 export async function joinTeam(code, displayName) {
