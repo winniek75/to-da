@@ -1,6 +1,7 @@
 // 画面。状態 A（ログイン・チーム・試合一覧など）とエンジンの状態から HTML を組み立てる
 import * as E from './engine.js';
 import { POS, POSL, BT, CODE, WHY, PIT, HITN } from './engine.js';
+import * as M from './measure.js';
 
 let db;
 const A = { screen: 'loading', user: null, teams: [], team: null, role: 'viewer', me: null, preview: false, members: [], invites: [], games: [], lines: [], states: {}, live: null, saving: 'ok', authMode: 'in', msg: '', msgOk: false, busy: false };
@@ -149,7 +150,7 @@ async function openTeam(m) {
   try { localStorage.setItem('toda:team', A.team.id); } catch (_) { /* 無視 */ }
   E.setPlayers(d.players.slice().sort(E.noCmp)); E.setTeamName(A.team.name); E.setLineup(A.team.lineup); E.setG(null);
   A.live = A.games.find((g) => g.status === 'live') || null;
-  YEAR = cardYear = E.seasonOf(today()); bookGame = null; pending = null; statSub = 'season'; bookTeam = 1; form = null; qa = null; imp = null; XL = []; loadLinked();
+  YEAR = cardYear = E.seasonOf(today()); bookGame = null; pending = null; statSub = 'season'; bookTeam = 1; form = null; qa = null; imp = null; XL = []; ms = null; msCur = null; msOpen = null; msDelAsk = null; loadLinked();
   if (A.live) await loadLive();
   view = A.role === 'viewer' ? 'board' : (A.live ? 'input' : 'board');
   const h = (location.hash || '').slice(1); if ({ board: 1, input: 1, book: 1, stats: 1 }[h]) view = h;
@@ -547,11 +548,14 @@ function vLive() {
   return h + '</table></div><h2>打球方向<small>自チーム</small></h2><div class="pick" style="max-width:300px;margin:0">' + fieldSvg(ex) + '</div><div class="legend"><span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="#cc3a2b"/></svg>ヒット</span><span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="#fffefb" stroke="#17191a"/></svg>アウト・その他</span></div>';
 }
 function vStats() {
-  if (!isEd() && PERM().stats === 'none') return locked('成績');
+  const noStats = !isEd() && PERM().stats === 'none';
+  if (noStats && !seeMeas()) return locked('成績');
   const ys = years(); if (ys.indexOf(YEAR) < 0) YEAR = ys[0];
   const hasLive = A.live && E.G && A.live.season === YEAR && seeLive();
-  const subs = [['season', '個人成績'], ['games', '試合ごと']]; if (hasLive) subs.push(['live', '記録中の試合']); if (isEd()) subs.push(['qa', 'ルール学習']);
-  if (statSub === 'live' && !hasLive || statSub === 'qa' && !isEd()) statSub = 'season';
+  const subs = noStats ? [] : [['season', '個人成績'], ['games', '試合ごと']]; if (hasLive && !noStats) subs.push(['live', '記録中の試合']); if (seeMeas()) subs.push(['meas', '測定記録']); if (isEd()) subs.push(['qa', 'ルール学習']);
+  if (statSub === 'live' && !hasLive || statSub === 'qa' && !isEd() || statSub === 'meas' && !seeMeas()) statSub = 'season';
+  if (noStats) statSub = 'meas';
+  if (statSub === 'meas') return '<div class="bar2"><div class="seg">' + subs.map((x) => '<button data-sub="' + x[0] + '" aria-pressed="' + (statSub === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' + (noStats ? '<p class="hint">個人成績は、編集者の設定により閲覧アカウントには公開されていません。</p>' : '') + vMeas();
   if (statSub === 'qa') return '<div class="bar2"><div class="seg">' + subs.map((x) => '<button data-sub="' + x[0] + '" aria-pressed="' + (statSub === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' + vQa();
   let h = '<div class="bar2"><div class="seg">' + ys.map((y) => '<button data-year="' + y + '" aria-pressed="' + (YEAR === y) + '">' + y + '年度</button>').join('') + '</div><div class="seg">' + subs.map((x) => '<button data-sub="' + x[0] + '" aria-pressed="' + (statSub === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
   if (statSub === 'live') return h + vLive();
@@ -684,6 +688,12 @@ function playerSheet(id) {
     });
     h += (any ? '' : '<p class="hint">この年度の出場記録はまだありません。</p>') + '</div>';
   } else h += '<p class="hint" style="margin-top:18px">この閲覧アカウントでは、この選手の成績は公開されていません。</p>';
+  if (seeMeas() && canMeas(id)) {
+    if (!ms) loadMeas();
+    const ss = ms && ms.rows ? M.EVENTS.map((e) => [e, M.summary(ms.rows, id, e.k)]).filter((x) => x[1]) : [];
+    h += '<div class="sl">測定記録</div>' + (ss.length ? '<div class="mmini">' + ss.slice(0, 4).map((x) => '<div><span class="ml">' + x[0].label + '</span>' + valU(x[0].k, x[1].last.value) + (x[1].isBest && x[1].n > 1 ? '<i>🏆</i>' : '') + '</div>').join('') + '</div>' : '<p class="hint" style="margin:0">' + (ms && ms.rows ? 'まだ測定記録がありません。' : ms && ms.err ? esc(ms.err) : '読み込み中…') + '</p>') +
+      '<button class="btn ghost" data-msp="' + id + '">' + (ss.length ? '測定記録とグラフを見る' : ed ? '測定を記録する' : '測定記録を見る') + '</button>';
+  }
   if (p.memo && (ed || PERM().memo)) h += '<div class="sl">コーチメモ</div><div class="note">' + esc(p.memo) + '</div>';
   openSheet(h, 'card' + id + cardYear);
 }
@@ -727,7 +737,8 @@ function shareSheet() {
     '<p class="hint">相手にコードを伝え、アプリでアカウントを作ったあと「招待コードで参加する」に入力してもらいます。個人成績を「本人の分だけ」にする場合は、選手をひも付けたコードを家庭ごとに作ってください。</p>';
   h += '<div class="sl">閲覧アカウントに見せる内容</div>';
   [['live', '試合の速報とスコアブック', '試合中の経過と、過去の試合の記録'], ['photo', '選手の写真', ''], ['skill', 'スキル評価', 'コーチがつけた5段階評価'], ['memo', 'コーチメモ', '指導用のメモ']].forEach((x) => { h += '<div class="trow"><span>' + x[1] + (x[2] ? '<small>' + x[2] + '</small>' : '') + '</span><button class="sw" role="switch" aria-checked="' + !!PERM()[x[0]] + '" data-perm="' + x[0] + '" aria-label="' + x[1] + '"></button></div>'; });
-  h += '<div class="trow" style="display:block"><span>個人成績</span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pstats="' + x[0] + '" aria-pressed="' + (PERM().stats === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div><p class="hint">同じアカウントで作ったもう1つのチーム（高学年・低学年など）のメンバーも、ここで決めた内容を閲覧できます。</p><p class="hint">右上の「閲覧」に切り替えると、閲覧アカウントからの見え方を確認できます。</p>';
+  h += '<div class="trow" style="display:block"><span>個人成績</span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pstats="' + x[0] + '" aria-pressed="' + (PERM().stats === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
+    '<div class="trow" style="display:block"><span>測定記録<small>50m走・遠投など。「全員分」にすると、種目別トップ3とチーム平均も見えます</small></span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pmeas="' + x[0] + '" aria-pressed="' + (measPerm() === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div><p class="hint">同じアカウントで作ったもう1つのチーム（高学年・低学年など）のメンバーも、ここで決めた内容を閲覧できます。</p><p class="hint">右上の「閲覧」に切り替えると、閲覧アカウントからの見え方を確認できます。</p>';
   openSheet(h, 'share');
 }
 function memberSheet(uid, cf) {
@@ -853,6 +864,109 @@ function qaSheet(pid) {
   openSheet(h, 'qa' + pid);
 }
 
+/* ---------- 測定記録（50m走・遠投・球速など） ---------- */
+let ms = null, msCur = null, msOpen = null, msRange = '1y', MY = 0, msDelAsk = null; // ms：読み込んだ記録。msCur：開いている選手。msOpen：グラフを開いている種目
+const measPerm = () => PERM().meas || 'self';
+const seeMeas = () => isEd() || measPerm() !== 'none';
+const seeMeasAll = () => isEd() || measPerm() === 'all';
+const canMeas = (pid) => isEd() || measPerm() === 'all' || (measPerm() === 'self' && pid === meId());
+const pName = (p) => '#' + esc(p.no) + '　' + esc(p.name);
+const msRows = () => (ms && ms.rows ? ms.rows.filter((r) => canMeas(r.player_id) && E.byId(r.player_id)) : []);
+const unitOf = (ev) => (M.EV[ev] ? M.EV[ev].unit : '');
+const valU = (ev, v) => '<b class="num">' + M.fmt(ev, v) + '</b><small>' + unitOf(ev) + '</small>';
+function loadMeas() {
+  if (ms && ms.loading) return; const tid = A.team.id; ms = { loading: true, rows: ms ? ms.rows : null };
+  db.measList(tid).then((rows) => { if (A.team.id === tid) { ms = { rows }; afterMeas(); } }, (e) => { if (A.team.id === tid) { ms = { rows: [], err: e.notReady ? '測定記録の準備がまだできていません（データベースの更新待ち）。' : e.message }; afterMeas(); } });
+}
+function afterMeas() { if (sheetKey.indexOf('card') === 0 && curCard) playerSheet(curCard); else if (sheetKey.indexOf('meas') === 0 && msCur) measSheet(msCur); else if (sheetKey === 'mbulk') bulkSheet(); else if (!sheetOpen()) render(); }
+const measYears = () => { const s = {}; s[E.seasonOf(today())] = 1; msRows().forEach((r) => { s[E.seasonOf(r.measured_on)] = 1; }); return Object.keys(s).map(Number).sort((a, b) => b - a); };
+const diffTag = (ev, d) => (!d ? '<span class="mtag">初</span>' : d.same ? '<span class="mdf">±0</span>' : '<span class="mdf ' + (d.up ? 'mup' : 'mdn') + '">' + (d.up ? '▲' : '▼') + M.fmt(ev, d.abs) + '</span>');
+function vMeas() {
+  if (!seeMeas()) return locked('測定記録');
+  if (!ms) loadMeas();
+  let h = '<h2>測定記録<small>50m走・遠投・球速など。自己ベストを更新すると🏆がつきます</small></h2>';
+  if (isEd()) h += '<button class="btn" data-msbulk style="margin-top:4px">測定会の記録をまとめて入力</button>';
+  if (ms && ms.err) return h + '<div class="empty">' + esc(ms.err) + '<br><button class="lnk" data-msreload>もう一度読み込む</button></div>';
+  if (!ms || !ms.rows) return h + '<div class="empty">読み込み中…</div>';
+  const all = msRows(), ys = measYears(); if (ys.indexOf(MY) < 0) MY = ys[0];
+  if (!isEd() && measPerm() === 'self') {
+    const me = E.byId(meId());
+    if (!me) return h + '<div class="empty">このアカウントは選手とひも付いていません。編集者に、お子さんとのひも付けを依頼してください。</div>';
+    return h + '<p class="hint">この閲覧アカウントは ' + esc(me.name) + ' さんの記録だけ見られます。</p>' + measSummary(me.id, true);
+  }
+  if (!all.length) return h + '<div class="empty">まだ測定記録がありません。' + (isEd() ? '測定会の日に「まとめて入力」から入れるか、選手を押して1件ずつ記録できます。' : '') + '</div>';
+  const from = today().slice(0, 8) + '01', pbs = M.recentPBs(all, from);
+  if (pbs.length) h += '<h3 class="sub">🏆 今月の自己ベスト更新<small>' + pbs.length + '件</small></h3><div class="mpbs">' + pbs.slice(0, 12).map((r) => { const p = E.byId(r.player_id); return '<button class="mpb" data-msp="' + r.player_id + '" data-msev="' + r.event + '">🏆 ' + pName(p) + '<small>' + esc(M.EV[r.event] ? M.EV[r.event].label : r.event) + ' ' + M.fmt(r.event, r.value) + unitOf(r.event) + '</small></button>'; }).join('') + (pbs.length > 12 ? '<span class="hint" style="align-self:center">ほか' + (pbs.length - 12) + '件</span>' : '') + '</div>';
+  h += '<div class="bar2" style="margin-top:18px"><div class="seg">' + ys.map((y) => '<button data-msyear="' + y + '" aria-pressed="' + (MY === y) + '">' + y + '年度</button>').join('') + '</div></div>';
+  const yr = all.filter((r) => E.seasonOf(r.measured_on) === MY), evs = M.EVENTS.filter((e) => yr.some((r) => r.event === e.k));
+  if (!evs.length) h += '<div class="empty">' + MY + '年度の記録はまだありません。</div>';
+  else {
+    h += '<h3 class="sub">種目別トップ3<small>' + MY + '年度・選手ごとの一番良い記録</small></h3><div class="mtop">' + evs.map((e) => '<div class="mtev"><div class="mth">' + e.label + '<small>' + e.unit + (e.low ? '・小さいほど良い' : '') + '</small></div>' + M.top(yr, e.k, 3).map((r) => { const p = E.byId(r.player_id); return '<button class="mtr" data-msp="' + r.player_id + '" data-msev="' + e.k + '"><span class="rk r' + r.rank + '">' + r.rank + '</span><span class="info">' + pName(p) + '</span>' + valU(e.k, r.value) + '</button>'; }).join('') + '</div>').join('') + '</div>';
+    h += '<h3 class="sub">チーム平均<small>' + MY + '年度・選手ごとの最新の記録</small></h3><div class="tw"><table class="st"><tr><th>種目</th><th>平均</th><th>人数</th></tr>' + evs.map((e) => { const a = M.teamAvg(yr, e.k); return '<tr><td>' + e.label + '</td><td>' + M.fmt(e.k, a.avg) + ' ' + e.unit + '</td><td>' + a.n + '人</td></tr>'; }).join('') + '</table></div>';
+  }
+  const ps = E.PLAYERS.slice().sort(E.noCmp);
+  h += '<h3 class="sub">選手ごとの記録<small>押すと種目ごとのグラフ' + (isEd() ? '・記録の追加' : '') + '</small></h3><div class="glist">' + ps.map((p) => {
+    const mine = all.filter((r) => r.player_id === p.id), last = mine.length ? mine[mine.length - 1].measured_on : null;
+    const nPb = M.recentPBs(mine, (MY) + '-04-01').filter((r) => E.seasonOf(r.measured_on) === MY).length;
+    return '<button class="grow" data-msp="' + p.id + '"><span class="d">' + esc(p.no) + '</span><span class="info"><b>' + esc(p.name) + '</b><small>' + (mine.length ? '記録 ' + mine.length + '件・最後の測定 ' + fmtDate(last) : 'まだ記録がありません') + '</small></span>' + (nPb ? '<span class="qtag">🏆 ' + nPb + '</span>' : '') + '</button>';
+  }).join('') + '</div>';
+  return h + '<p class="hint">' + (isEd() ? 'トップ3と平均を閲覧アカウントに見せるかは「共有」の「測定記録」で決められます。' : '') + '順位は声かけのきっかけとして使い、記録の伸びをほめてあげてください。</p>';
+}
+// 選手ひとりの種目ごとの要約（最新・🏆ベスト・前回との差）。開いた種目はグラフと履歴
+function measSummary(pid, inline) {
+  const rows = ms && ms.rows ? ms.rows.filter((r) => r.player_id === pid) : [];
+  const from = msRange === '3m' ? M.monthsAgo(today(), 3) : msRange === '1y' ? M.monthsAgo(today(), 12) : null;
+  let h = '<div class="mlist">';
+  M.EVENTS.forEach((e) => {
+    const s = M.summary(rows, pid, e.k), open = msOpen === e.k && s;
+    if (!s) { h += '<div class="mrow none"><span class="mev">' + e.label + '</span><span class="mv">–</span></div>'; return; }
+    h += '<button class="mrow" data-msev="' + e.k + '"' + (inline ? ' data-msinline' : '') + ' aria-expanded="' + !!open + '"><span class="mev">' + e.label + '<i>' + (open ? '閉じる' : 'グラフ') + '</i></span><span class="mv">' + valU(e.k, s.last.value) + (s.isBest && s.n > 1 ? '<span class="mbest">🏆ベスト</span>' : '') + '</span>' + diffTag(e.k, s.diff) + '</button>';
+    if (!open) return;
+    const list = from ? s.list.filter((r) => r.measured_on >= from) : s.list, a = list[0], b = list[list.length - 1];
+    let cap = '';
+    if (list.length > 1) { const d = M.diff(e.k, b.value, a.value), per = msRange === '3m' ? '3か月' : msRange === '1y' ? '1年' : '最初から'; cap = d.same ? per + 'で変わらず' : per + 'で <b class="' + (d.up ? 'mup' : 'mdn') + '">' + M.fmt(e.k, d.abs) + e.unit + (e.low ? (d.up ? ' 短縮' : ' 遅く') : (d.up ? ' 伸びた' : ' 下がった')) + '</b>'; }
+    h += '<div class="mopen"><div class="bar2"><div class="seg">' + [['3m', '3か月'], ['1y', '1年'], ['all', 'すべて']].map((x) => '<button data-msrange="' + x[0] + '"' + (inline ? ' data-msinline' : '') + ' aria-pressed="' + (msRange === x[0]) + '">' + x[1] + '</button>').join('') + '</div><span class="mcap">' + cap + '</span></div>' +
+      (list.length ? M.chart(list, e.k) : '<p class="hint">この期間の記録はありません。</p>') +
+      '<div class="mhist">' + s.list.slice().reverse().map((r) => '<div class="mh"><span class="d">' + esc(r.measured_on.replace(/-/g, '/')) + '</span><span class="v">' + M.fmt(e.k, r.value) + ' ' + e.unit + (r.pb ? '　🏆自己ベスト更新' : r.first ? '　初めての記録' : '') + '</span>' + (isEd() ? (msDelAsk === r.id ? '<button class="rolebtn del" data-msdel2="' + r.id + '">削除する</button>' : '<button class="rolebtn" data-msdel="' + r.id + '" aria-label="この記録を削除">削除</button>') : '') + '</div>').join('') + '</div></div>';
+  });
+  return h + '</div><p class="hint">🏆は、それまでの自分の一番を超えた記録です。赤い点が自己ベストを更新した日です。</p>';
+}
+function measSheet(pid) {
+  const p = E.byId(pid); if (!p) return; msCur = pid; curCard = null; if (!ms) loadMeas();
+  let h = '<h3>測定記録' + X + '</h3><div class="pl">' + av(p, 'lg') + '<div style="min-width:0"><h4>' + esc(p.name) + '</h4><p>背番号' + esc(p.no) + (p.grade ? '・' + esc(p.grade) : '') + '</p></div></div>';
+  if (isEd()) h += '<button class="btn" data-msadd="' + pid + '">＋ 測定を記録する</button>';
+  if (ms && ms.err) h += '<div class="empty">' + esc(ms.err) + '</div>';
+  else if (!ms || !ms.rows) h += '<div class="empty">読み込み中…</div>';
+  else h += measSummary(pid);
+  h += '<button class="btn ghost" data-player="' + pid + '">選手カードにもどる</button>';
+  openSheet(h, 'meas' + pid);
+}
+// 1件ずつ記録する
+function measForm(pid) {
+  const p = E.byId(pid); if (!p) return;
+  if (!form || form.kind !== 'mone' || form.pid !== pid) form = { kind: 'mone', pid, ev: msOpen || 'run50', date: today(), val: '' };
+  const f = form, e = M.EV[f.ev], s = ms && ms.rows ? M.summary(ms.rows, pid, f.ev) : null;
+  openSheet('<h3>測定を記録　' + esc(p.name) + X + '</h3><div class="sl">種目</div><div class="chips">' + M.EVENTS.map((x) => '<button data-msfev="' + x.k + '" aria-pressed="' + (f.ev === x.k) + '">' + x.label + '</button>').join('') + '</div>' +
+    '<div class="row2"><label class="fld2">測定日<input type="date" data-f="date" value="' + esc(f.date) + '" max="' + today() + '"></label><label class="fld2">' + e.label + '（' + e.unit + '）<input data-f="val" inputmode="decimal" value="' + esc(f.val) + '" placeholder="' + e.ph + '"></label></div>' +
+    (s ? '<p class="hint">これまでのベスト：' + M.fmt(f.ev, s.best.value) + ' ' + e.unit + '（' + fmtDate(s.best.measured_on) + '）・前回：' + M.fmt(f.ev, s.last.value) + ' ' + e.unit + '</p>' : '<p class="hint">この種目は初めての記録です。</p>') +
+    '<button class="btn" data-mssave1>保存する</button><button class="btn ghost" data-msp="' + pid + '">もどる</button>', 'mone');
+}
+// 測定会の日に、コーチがまとめて入力する
+function bulkSheet() {
+  if (!form || form.kind !== 'mbulk') form = { kind: 'mbulk', ev: 'run50', date: today(), vals: {} };
+  if (!ms) loadMeas();
+  const f = form, e = M.EV[f.ev], ps = E.PLAYERS.slice().sort(E.noCmp), n = Object.keys(f.vals).filter((k) => String(f.vals[k]).trim()).length;
+  let h = '<h3>測定会の記録をまとめて入力' + X + '</h3><div class="sl">種目</div><div class="chips">' + M.EVENTS.map((x) => '<button data-msbev="' + x.k + '" aria-pressed="' + (f.ev === x.k) + '">' + x.label + '</button>').join('') + '</div>' +
+    '<label class="fld2">測定日<input type="date" data-f="date" value="' + esc(f.date) + '" max="' + today() + '"></label>' +
+    '<div class="sl">' + e.label + '（' + e.unit + (e.low ? '・小さいほど良い' : '') + '）　測った選手だけ入力してください</div><div class="mbulk">';
+  if (!ps.length) h += '<p class="hint">選手がまだ登録されていません。</p>';
+  ps.forEach((p) => { const s = ms && ms.rows ? M.summary(ms.rows, p.id, f.ev) : null; h += '<label class="mbr"><span class="info"><b>' + pName(p) + '</b><small>' + (s ? 'ベスト ' + M.fmt(f.ev, s.best.value) + '・前回 ' + M.fmt(f.ev, s.last.value) : '初めての記録') + '</small></span><input data-mv="' + p.id + '" inputmode="decimal" value="' + esc(f.vals[p.id] || '') + '" aria-label="' + esc(p.name) + 'の' + e.label + '"><small>' + e.unit + '</small></label>'; });
+  h += '</div><button class="btn" data-msbulksave' + (n ? '' : ' disabled') + '>' + (n ? n + '人分を保存する' : '記録を入力してください') + '</button><p class="hint">種目を切り替えると、入力中の値は消えます。続けて別の種目を入れるときは、先に保存してください。</p>';
+  openSheet(h, 'mbulk');
+}
+// 保存した記録のうち、自己ベスト更新になった数
+function pbCount(added) { const rows = ms.rows; return added.filter((r) => { const h = M.history(rows, r.player_id, r.event), x = h.find((y) => y.id === r.id); return x && x.pb; }).length; }
+
 /* ---------- 描画 ---------- */
 function render() {
   const root = $('#root');
@@ -869,7 +983,7 @@ function render() {
 }
 
 /* ---------- 操作 ---------- */
-const EDIT = ['qa', 'qaissue', 'qarevoke', 'pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2', 'fixpa', 'savepa', 'editgame', 'savemeta', 'import', 'impsrc', 'imppick', 'impcopy', 'impgo'];
+const EDIT = ['qa', 'qaissue', 'qarevoke', 'pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2', 'fixpa', 'savepa', 'editgame', 'savemeta', 'import', 'impsrc', 'imppick', 'impcopy', 'impgo', 'pmeas', 'msbulk', 'msbev', 'msbulksave', 'msadd', 'msfev', 'mssave1', 'msdel', 'msdel2'];
 document.addEventListener('click', (e) => {
   if (e.target.id === 'sheet') { closeSheet(); return; }
   const t = e.target.closest('button'); if (!t || t.disabled) return; const d = t.dataset, g = E.G;
@@ -956,6 +1070,33 @@ document.addEventListener('click', (e) => {
   else if ('qareload' in d) { qa = null; }
   else if (d.qaissue) { const pid = d.qaissue; act(async () => { await db.qaIssue(pid); qa = Object.assign(await db.qaProgress(A.team.id)); qaSheet(pid); }, '選手コードを発行しました'); return; }
   else if (d.qarevoke) { const pid = d.qarevoke; act(async () => { await db.qaRevoke(pid); qa = await db.qaProgress(A.team.id); qaSheet(pid); }, '選手コードを取り消しました'); return; }
+  // ---- 測定記録 ----
+  else if ('msreload' in d) { ms = null; }
+  else if (d.msyear) MY = +d.msyear;
+  else if (d.msp) { if (d.msev) msOpen = d.msev; form = null; msDelAsk = null; measSheet(d.msp); return; }
+  else if (d.msrange) { msRange = d.msrange; if ('msinline' in d) { render(); return; } measSheet(msCur); return; }
+  else if (d.msev) { msOpen = msOpen === d.msev ? null : d.msev; msDelAsk = null; if ('msinline' in d) { render(); return; } measSheet(msCur); return; }
+  else if ('msbulk' in d) { form = null; bulkSheet(); return; }
+  else if (d.msbev) { form.ev = d.msbev; form.vals = {}; bulkSheet(); return; }
+  else if (d.msadd) { form = null; measForm(d.msadd); return; }
+  else if (d.msfev) { form.ev = d.msfev; measForm(form.pid); return; }
+  else if (d.msdel) { msDelAsk = d.msdel; measSheet(msCur); return; }
+  else if (d.msdel2) { const mid = d.msdel2; act(async () => { await db.measDelete(mid); ms.rows = ms.rows.filter((r) => r.id !== mid); msDelAsk = null; measSheet(msCur); }, '記録を削除しました'); return; }
+  else if ('mssave1' in d) {
+    const f = form, v = M.parseVal(f.val); if (v == null) { toast('記録は数字で入力してください（例：' + M.EV[f.ev].ph.replace('例：', '') + '）'); return; }
+    if (!ms || !ms.rows) { toast('記録を読み込み中です。少し待ってからもう一度押してください'); return; }
+    const date = f.date || today(); if (date > today()) { toast('測定日に未来の日付は選べません'); return; }
+    act(async () => { const add = await db.measAdd(A.team.id, [{ player_id: f.pid, event: f.ev, value: v, measured_on: date }]); ms.rows = ms.rows.concat(add); const pb = pbCount(add); msOpen = f.ev; form = null; measSheet(f.pid); toast(pb ? '🏆 自己ベスト更新！記録しました' : '記録しました'); }); return;
+  }
+  else if ('msbulksave' in d) {
+    const f = form, rows = [], bad = [];
+    if (!ms || !ms.rows) { toast('記録を読み込み中です。少し待ってからもう一度押してください'); return; }
+    const date = f.date || today(); if (date > today()) { toast('測定日に未来の日付は選べません'); return; }
+    Object.keys(f.vals).forEach((pid) => { const raw = String(f.vals[pid] || '').trim(); if (!raw || !E.byId(pid)) return; const v = M.parseVal(raw); if (v == null) bad.push(E.byId(pid).name); else rows.push({ player_id: pid, event: f.ev, value: v, measured_on: date }); });
+    if (bad.length) { toast(bad.join('・') + ' さんの記録が数字になっていません'); return; }
+    if (!rows.length) return;
+    act(async () => { const add = await db.measAdd(A.team.id, rows); ms.rows = ms.rows.concat(add); const pb = pbCount(add); form = { kind: 'mbulk', ev: f.ev, date: f.date, vals: {} }; bulkSheet(); toast(add.length + '人分を保存しました' + (pb ? '（🏆 自己ベスト更新 ' + pb + '人）' : '')); }); return;
+  }
   else if (d.player) { if (d.py) cardYear = +d.py; playerSheet(d.player); return; }
   else if ('close' in d) { closeSheet(); return; }
   else if (d.copy) { navigator.clipboard.writeText(d.copy).then(() => toast('コピーしました'), () => toast('コピーできませんでした。長押しで選択してください')); return; }
@@ -1062,6 +1203,7 @@ document.addEventListener('click', (e) => {
   // ---- 共有設定 ----
   else if ('share' in d) { form = null; shareSheet(); return; }
   else if (d.perm) { const p = Object.assign({}, PERM()); p[d.perm] = !p[d.perm]; A.team.perm = p; shareSheet(); db.updateTeam(A.team.id, { perm: p }).catch((er) => toast(er.message)); return; }
+  else if (d.pmeas) { const p = Object.assign({}, PERM(), { meas: d.pmeas }); A.team.perm = p; shareSheet(); db.updateTeam(A.team.id, { perm: p }).catch((er) => toast(er.message)); return; }
   else if (d.pstats) { const p = Object.assign({}, PERM(), { stats: d.pstats }); A.team.perm = p; shareSheet(); db.updateTeam(A.team.id, { perm: p }).catch((er) => toast(er.message)); return; }
   else if ('newinvite' in d) { const f = form; act(async () => { const v = await db.createInvite(A.team.id, { role: f.role, player_id: f.pid || null }); A.invites.push(v); shareSheet(); }, '招待コードを作りました'); return; }
   else if (d.invdel) { const c = d.invdel; act(async () => { await db.deleteInvite(c); A.invites = A.invites.filter((x) => x.code !== c); shareSheet(); }); return; }
@@ -1123,6 +1265,7 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'memo' && pending) pending.note = e.target.value;
   const k = e.target.dataset && e.target.dataset.f; if (k && form) form[k] = e.target.value;
+  const mv = e.target.dataset && e.target.dataset.mv; if (mv && form && form.kind === 'mbulk') { form.vals[mv] = e.target.value; const n = Object.keys(form.vals).filter((x) => String(form.vals[x]).trim()).length, bt = document.querySelector('[data-msbulksave]'); if (bt) { bt.disabled = !n; bt.textContent = n ? n + '人分を保存する' : '記録を入力してください'; } }
   const fo = e.target.dataset && e.target.dataset.fo; if (fo && form && form.opl) { const a = fo.split(','); form.opl[+a[0]][a[1]] = e.target.value; }
   const fb = e.target.dataset && e.target.dataset.fb; if (fb && form && form.opb) { const a = fb.split(','); form.opb[+a[0]][a[1]] = e.target.value; }
 });
@@ -1147,6 +1290,7 @@ function endDrag() { if (!drag) return; drag = null; commitOrder(); render(); }
 document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeSheet();
+  if (e.key === 'Enter' && e.target.dataset && e.target.dataset.mv) { const ins = [].slice.call(document.querySelectorAll('[data-mv]')), nx = ins[ins.indexOf(e.target) + 1]; e.preventDefault(); if (nx) nx.focus(); else e.target.blur(); return; } // まとめて入力：Enter で次の選手へ
   const g = e.target.closest && e.target.closest('.grip'); if (!g || !isEd() || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
   const i = +g.dataset.grip, j = i + (e.key === 'ArrowUp' ? -1 : 1); if (j < 0 || j > 8) return; e.preventDefault();
   const l = E.LINEUP.slice(), x = l[i]; l[i] = l[j]; l[j] = x; E.setLineup(l); saveLineup(); render(); const n = document.querySelector('[data-grip="' + j + '"]'); if (n) n.focus();

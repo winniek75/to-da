@@ -186,3 +186,17 @@ export async function qaProgress(teamId) {
 }
 export async function qaIssue(playerId) { return q(sb.rpc('qa_issue_code', { p_player: playerId })); }
 export async function qaRevoke(playerId) { await q(sb.from('qa_links').delete().eq('player_id', playerId)); }
+
+// ---- 測定記録（50m走・遠投・球速など）。見える範囲はRLSで決まる（チームの meas の設定） ----
+const MEAS_COLS = 'id,player_id,event,value,measured_on,note,created_at';
+export async function measList(teamId) {
+  const { data, error } = await sb.from('measurements').select(MEAS_COLS).eq('team_id', teamId).order('measured_on').order('created_at');
+  if (error) { if (/measurements|schema cache|does not exist/i.test(error.message)) { const e = new Error('MEAS_NOT_READY'); e.notReady = true; throw e; } fail(error); }
+  return (data || []).map((r) => Object.assign(r, { value: Number(r.value) }));
+}
+// rows: [{ player_id, event, value, measured_on, note }]
+export async function measAdd(teamId, rows) {
+  const data = await q(sb.from('measurements').insert(rows.map((r) => Object.assign({ team_id: teamId, note: '' }, r))).select(MEAS_COLS));
+  return (data || []).map((r) => Object.assign(r, { value: Number(r.value) }));
+}
+export async function measDelete(id) { await q(sb.from('measurements').delete().eq('id', id)); }
