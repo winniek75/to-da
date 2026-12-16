@@ -56,3 +56,15 @@ export async function qaIssue(pid) {
   return code;
 }
 export async function qaRevoke(pid) { QA.links = QA.links.filter((l) => l.player_id !== pid); }
+// オーダー表の読み取り（仮）：自チームは登録選手から、相手チームは仮の名前で返す。わざと1人は読み違い・1人は未登録にする
+export async function readOrder(image, side, roster) {
+  await new Promise((r) => setTimeout(r, 1200));
+  const pos = [6, 4, 8, 3, 5, 7, 9, 2, 1];
+  if (side === 'us' && roster && roster.length) {
+    const starters = roster.slice(0, 9).map((r, i) => ({ order: i + 1, pos: pos[i], no: r.no, name: r.name.split(' ')[0], roster: i === 4 ? '' : r.k, unsure: i === 4 }));
+    if (starters[8]) Object.assign(starters[8], { no: '55', name: '高橋', roster: '', unsure: false });
+    return { team: '', starters, bench: [], note: '' };
+  }
+  const nm = ['木村', '林', '清水', '山口', '松本', '井上', '斎藤', '佐々木', '山本'];
+  return { team: '北町スターズ', starters: nm.map((n, i) => ({ order: i + 1, pos: pos[i], no: String(i + 1), name: n, roster: '', unsure: i === 6 })), bench: [{ order: 0, pos: 0, no: '12', name: '石井', roster: '', unsure: false }], note: '' };
+}
