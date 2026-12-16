@@ -1,6 +1,7 @@
 // 画面。状態 A（ログイン・チーム・試合一覧など）とエンジンの状態から HTML を組み立てる
 import * as E from './engine.js';
 import { POS, POSL, BT, CODE, WHY, PIT, HITN } from './engine.js';
+import * as OS from './ordersheet.js';
 
 let db;
 const A = { screen: 'loading', user: null, teams: [], team: null, role: 'viewer', me: null, preview: false, members: [], invites: [], games: [], lines: [], states: {}, live: null, saving: 'ok', authMode: 'in', msg: '', msgOk: false, busy: false };
@@ -33,7 +34,7 @@ function openSheet(html, key) {
   const el = $('#sheetBody'), same = key && key === sheetKey && sheetOpen(), y = el.scrollTop;
   el.innerHTML = html; $('#sheet').classList.add('open'); sheetKey = key || ''; el.scrollTop = same ? y : 0;
 }
-function closeSheet() { $('#sheet').classList.remove('open'); form = null; sheetKey = ''; }
+function closeSheet() { const back = form && form.back && form.back.kind === 'game' ? form.back : null; $('#sheet').classList.remove('open'); form = back; sheetKey = ''; }
 const sheetOpen = () => $('#sheet').classList.contains('open');
 const X = '<button data-close aria-label="閉じる">✕</button>';
 function av(p, cls) {
@@ -284,9 +285,55 @@ function oplRows(opl, opb) {
 function oppSheet() {
   if (!form || form.kind !== 'opp') form = { kind: 'opp', opP: E.G.opP || '', opl: (E.G.opl || []).concat(blankOpl()).slice(0, 9).map((o) => ({ n: o.n || '', no: o.no || '', pos: o.pos || 0 })), opb: (E.G.opb || []).map((o) => ({ n: o.n || '', no: o.no || '', used: o.used || 0 })) };
   const hasP = form.opl.some((o) => +o.pos === 1 && (o.n || '').trim());
-  openSheet('<h3>相手チームの選手' + X + '</h3><p class="hint" style="margin:0 0 8px">わかる範囲で大丈夫です。ここは名前・背番号・守備位置の登録と訂正用です。試合中の選手交代は、打順の行を押して行ってください。</p><div class="sl">打順</div>' + oplRows(form.opl, form.opb) +
+  openSheet('<h3>相手チームの選手' + X + '</h3><p class="hint" style="margin:0 0 8px">わかる範囲で大丈夫です。ここは名前・背番号・守備位置の登録と訂正用です。試合中の選手交代は、打順の行を押して行ってください。</p><div class="camrow">' + camBtn('them', 'オーダー表を撮って読み取る') + '</div>' + ocrNote(form) + '<div class="sl">打順</div>' + oplRows(form.opl, form.opb) +
     (hasP ? '' : '<label class="fld2">ピッチャーの名前<small style="font-weight:500;color:var(--mute)">　打順がまだわからないとき</small><input data-f="opP" maxlength="20" value="' + esc(form.opP) + '" placeholder="名前"></label>') + '<button class="btn" data-saveopp>保存する</button>', 'opp');
 }
+/* ---------- オーダー表の写真から入力 ---------- */
+const camBtn = (side, label) => '<label class="up cam"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/></svg>' + label + '<input type="file" accept="image/*" class="ordercam" data-side="' + side + '"></label>';
+const ocrNote = (f) => (f && f.ocrNote ? '<div class="alert ok">' + esc(f.ocrNote) + '</div>' : '');
+// 写真を長い辺1800pxまでに縮めて JPEG にする（手書きの字がつぶれない程度）
+function shrinkPhoto(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader(); fr.onerror = () => rej(new Error('この画像は読み込めませんでした'));
+    fr.onload = () => { const im = new Image(); im.onerror = () => rej(new Error('この画像は読み込めませんでした')); im.onload = () => { try { const M = 1800, k = Math.min(1, M / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.85).split(',')[1]); } catch (_) { rej(new Error('この画像は読み込めませんでした')); } }; im.src = fr.result; };
+    fr.readAsDataURL(file);
+  });
+}
+async function readOrderPhoto(file, side) {
+  const back = form, wait = { kind: 'ocrwait', back };
+  form = wait; openSheet('<h3>オーダー表を読み取っています' + X + '</h3><div class="ocrwait"><span class="spin" aria-hidden="true"></span><p>10〜20秒ほどかかります。<br>この画面のままお待ちください。</p></div>', 'ocrwait');
+  try {
+    const img = await shrinkPhoto(file), keys = OS.rosterKeys(E.PLAYERS);
+    const res = await db.readOrder(img, side, side === 'us' ? keys.map((k) => ({ k: k.k, no: k.no, name: k.name })) : []);
+    if (form !== wait) return; // 途中で閉じられた
+    if (!res || !res.starters || !res.starters.length) throw new Error('オーダー表の打順が見つかりませんでした。' + (res && res.note ? res.note : '用紙全体が写るように撮り直してください。'));
+    if (side === 'us') { form = { kind: 'ocr', rows: OS.ownRows(res, E.PLAYERS), note: res.note || '', back: back && back.kind === 'game' ? back : null }; ocrSheet(); return; }
+    const o = OS.oppRows(res), tgt = back && (back.kind === 'game' || back.kind === 'opp') ? back : null;
+    if (!tgt) { closeSheet(); return; }
+    tgt.opl = o.opl.map((x) => ({ n: x.n, no: x.no, pos: x.pos })); tgt.opb = o.opb.concat((tgt.opb || []).filter((b) => b.used)); tgt.showOpl = true;
+    if (tgt.kind === 'game' && !(tgt.opp || '').trim() && res.team) tgt.opp = res.team.slice(0, 40);
+    tgt.ocrNote = '読み取りました。間違いがないか確認してください。' + (o.unsure.length ? '特に ' + o.unsure.join('・') + '番 は読み取りに自信がありません。' : '') + (res.note ? '（' + res.note + '）' : '');
+    if (tgt.kind === 'opp') { form = tgt; oppSheet(); } else { form = { back: tgt }; closeSheet(); render(); } // closeSheet は back の新しい試合の入力を戻す
+  } catch (e) {
+    if (form !== wait) return;
+    if (back && back.kind === 'opp') { form = back; oppSheet(); } else { form = wait; closeSheet(); }
+    toast(e.message || '読み取りに失敗しました');
+  }
+}
+function ocrSheet() {
+  const f = form, used = {}; f.rows.forEach((r) => { if (r.pid && r.pid !== 'new') used[r.pid] = (used[r.pid] || 0) + 1; });
+  const posN = {}; f.rows.forEach((r) => { posN[r.pos] = (posN[r.pos] || 0) + 1; });
+  let h = '<h3>読み取り結果の確認' + X + '</h3><p class="hint" style="margin:0 0 8px">写真から読み取った打順です。違うところだけ直して「この打順にする」を押してください。<b class="wn">⚠</b> の行は確認が必要です。</p>' + (f.note ? '<div class="alert">' + esc(f.note) + '</div>' : '') + '<div class="ocr">';
+  f.rows.forEach((r, i) => {
+    const bad = r.unsure || !r.pid || used[r.pid] > 1 || posN[r.pos] > 1;
+    h += '<div class="' + (bad ? 'warn' : '') + '"><i>' + (i + 1) + '</i><select data-ocr="' + i + ',pos" aria-label="' + (i + 1) + '番の守備位置">' + F9.map((q) => '<option value="' + q + '"' + (r.pos === q ? ' selected' : '') + '>' + POS[q] + '</option>').join('') + '</select>' +
+      '<select data-ocr="' + i + ',pid" aria-label="' + (i + 1) + '番の選手"><option value="">（空けておく）</option>' + E.PLAYERS.map((p) => '<option value="' + esc(p.id) + '"' + (r.pid === p.id ? ' selected' : '') + '>' + esc(p.no + '　' + p.name) + '</option>').join('') + (r.read.n ? '<option value="new"' + (r.pid === 'new' ? ' selected' : '') + '>＋ 新しく登録：' + esc(r.read.n) + (r.read.no ? '（' + esc(r.read.no) + '）' : '') + '</option>' : '') + '</select>' +
+      '<small>' + (bad ? '<b class="wn">⚠</b> ' : '') + '読み取り：' + (r.read.no ? '#' + esc(r.read.no) + ' ' : '') + esc(r.read.n || '—') + (used[r.pid] > 1 ? '・同じ選手が2回入っています' : posN[r.pos] > 1 ? '・' + POSL[r.pos] + 'が重なっています' : r.why ? '・' + esc(r.why) : '') + '</small></div>';
+  });
+  h += '</div><button class="btn" data-ocrapply>この打順にする</button><button class="btn ghost" data-close>やめる</button><p class="hint">写真は読み取りにだけ使い、保存しません。</p>';
+  openSheet(h, 'ocr');
+}
+
 function newGameForm() {
   if (!form || form.kind !== 'game') form = { kind: 'game', opp: '', date: today(), type: '練習試合', tour: '', venue: '', first: 0, showOpl: false, opl: blankOpl(), opb: [] };
   const empty = E.LINEUP.filter((s) => !s.pid).length;
@@ -295,7 +342,8 @@ function newGameForm() {
     '<div class="row2"><label class="fld2">試合日<input type="date" data-f="date" value="' + esc(form.date) + '"></label><label class="fld2">種類<select data-f="type">' + ['練習試合', '公式戦', '大会', '紅白戦'].map((k) => '<option' + (form.type === k ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></label></div>' +
     metaFields(form) +
     '<div class="step" style="margin-top:16px">自チームの攻撃</div><div class="seg"><button data-gfirst="1" aria-pressed="' + (form.first === 1) + '">先攻（表）</button><button data-gfirst="0" aria-pressed="' + (form.first === 0) + '">後攻（裏）</button></div>' +
-    '<div class="step" style="margin-top:18px">相手チームの選手<small>あとからでも入力できます。同じ相手と前に対戦していれば、自動で引き継ぎます</small></div>' + (form.showOpl ? oplRows(form.opl, form.opb) : '<button class="btn ghost" style="margin-top:4px" data-showopl>相手の打順・守備・控えを入力する</button>') +
+    '<div class="step" style="margin-top:16px">自チームの打順<small>いまの打順で始まります。変えるときは「ボード」で</small></div><div class="camrow">' + camBtn('us', 'オーダー表を撮って入力') + '</div>' +
+    '<div class="step" style="margin-top:18px">相手チームの選手<small>あとからでも入力できます。同じ相手と前に対戦していれば、自動で引き継ぎます</small></div><div class="camrow">' + camBtn('them', '相手のオーダー表を撮って読み取る') + '</div>' + ocrNote(form) + (form.showOpl ? oplRows(form.opl, form.opb) : '<button class="btn ghost" style="margin-top:4px" data-showopl>相手の打順・守備・控えを手で入力する</button>') +
     '<button class="btn" data-startgame>この内容で試合を始める</button>';
 }
 // 大会名と会場の入力欄（新しい試合・試合の情報を直す、の両方で使う）
@@ -641,7 +689,7 @@ function vBoard() {
     const p = E.byId(s.pid); if (p) used[p.id] = 1; const pdr = liveG() ? E.pendRole(E.G, 1, si) : '', bad = p && p.pos.indexOf(s.pos) < 0 && !pdr; if (bad) warn++;
     h += '<button class="spot' + (bad ? ' warn' : '') + (p ? '' : ' none') + '" ' + (ed ? 'data-slot="' + s.pos + '"' : p ? 'data-player="' + p.id + '"' : '') + ' style="left:' + XY[s.pos][0] + '%;top:' + XY[s.pos][1] + '%" aria-label="' + POSL[s.pos] + ' ' + esc(p ? p.name : '未設定') + '">' + (p ? av(p) : '<span class="av">＋</span>') + '<span class="ps' + (pdr ? ' pd' : '') + '">' + (pdr ? PCH[pdr] + '→' : '') + POS[s.pos] + '</span>' + (ov(p) != null ? '<span class="ovb">' + ov(p) + '</span>' : '') + '<span class="nm">' + esc(p ? p.name : '未設定') + '</span></button>';
   });
-  h += '</div>' + (warn ? '<div class="alert">赤枠の' + warn + '人は「守れるポジション」に入っていない位置です。</div>' : '') + '</div><div><h2 style="margin-top:14px">打順<small>' + (ed ? '左の ⠿ をつまんで上下にスライド' + (liveG() ? '・名前を押すと交代' : '') : '') + '</small></h2><div class="order" id="order">' + E.LINEUP.map(orow).join('') + '</div><h2>ベンチ</h2><div class="bench">' +
+  h += '</div>' + (warn ? '<div class="alert">赤枠の' + warn + '人は「守れるポジション」に入っていない位置です。</div>' : '') + '</div><div><h2 style="margin-top:14px">打順<small>' + (ed ? '左の ⠿ をつまんで上下にスライド' + (liveG() ? '・名前を押すと交代' : '') : '') + '</small></h2>' + (ed && !liveG() ? '<div class="camrow" style="margin:-4px 0 10px">' + camBtn('us', 'オーダー表を撮って入力') + '</div>' : '') + '<div class="order" id="order">' + E.LINEUP.map(orow).join('') + '</div><h2>ベンチ</h2><div class="bench">' +
     E.PLAYERS.filter((p) => !used[p.id]).map((p) => '<button class="chipb" data-player="' + p.id + '">' + av(p, 'sm') + esc(p.name) + '</button>').join('') + (ed ? '<button class="chipb" data-addplayer style="padding-left:13px">＋ 選手を追加</button>' + (srcTeams().length ? '<button class="chipb" data-import style="padding-left:13px">＋ ほかのチームから</button>' : '') : '') + '</div>' +
     (E.PLAYERS.length ? '<p class="hint">名前を押すと、成績や守れるポジションが見られます。</p>' : '<div class="empty">' + (ed ? '「＋ 選手を追加」から、チームの選手を登録してください。' : '選手がまだ登録されていません。') + '</div>') + '</div></div>';
   return h + qaCard();
@@ -869,7 +917,7 @@ function render() {
 }
 
 /* ---------- 操作 ---------- */
-const EDIT = ['qa', 'qaissue', 'qarevoke', 'pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2', 'fixpa', 'savepa', 'editgame', 'savemeta', 'import', 'impsrc', 'imppick', 'impcopy', 'impgo'];
+const EDIT = ['qa', 'qaissue', 'qarevoke', 'pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2', 'fixpa', 'savepa', 'editgame', 'savemeta', 'import', 'impsrc', 'imppick', 'impcopy', 'impgo', 'ocrapply'];
 document.addEventListener('click', (e) => {
   if (e.target.id === 'sheet') { closeSheet(); return; }
   const t = e.target.closest('button'); if (!t || t.disabled) return; const d = t.dataset, g = E.G;
@@ -979,6 +1027,21 @@ document.addEventListener('click', (e) => {
   // ---- 試合の開始・終了・削除 ----
   else if (d.gfirst) form.first = +d.gfirst;
   else if ('showopl' in d) form.showOpl = true;
+  else if ('ocrapply' in d) {
+    const f = form; if (!f || f.kind !== 'ocr') return; const seen = {}, pu = {};
+    for (const r of f.rows) { if (seen[r.pos]) { toast(POSL[r.pos] + 'が2人います。守備位置を直してください'); return; } seen[r.pos] = 1; if (r.pid && r.pid !== 'new') { if (pu[r.pid]) { toast(E.byId(r.pid).name + 'さんが2回入っています'); return; } pu[r.pid] = 1; } }
+    act(async () => {
+      const add = [], rows = f.rows.map((r) => ({ pid: r.pid, pos: r.pos, read: r.read }));
+      for (const r of rows) {
+        if (r.pid !== 'new') continue;
+        const no = E.normNo(r.read.no || ''), free = no != null && !E.sameNo(E.PLAYERS.concat(add), no, null);
+        const p = { name: r.read.n, no: free ? no : '0', grade: '', bt: '右投右打', pos: [r.pos], sk: [3, 3, 3, 3, 3, 3], memo: '' };
+        const id = await db.savePlayer(A.team.id, Object.assign({}, p, { no: free ? no : '' })); add.push(Object.assign({ photo: null }, p, { id })); r.pid = id;
+      }
+      if (add.length) E.setPlayers(E.PLAYERS.concat(add).sort(E.noCmp));
+      E.setLineup(rows.map((r) => ({ pid: r.pid || null, pos: r.pos }))); saveLineup(); closeSheet();
+    }, '打順を入れました' + (f.rows.some((r) => r.pid === 'new') ? '（新しい選手も登録しました）' : '')); return;
+  }
   else if ('oppsheet' in d) { form = null; oppSheet(); return; }
   else if ('saveopp' in d) {
     const f = form, seen = {};
@@ -1127,6 +1190,8 @@ document.addEventListener('input', (e) => {
   const fb = e.target.dataset && e.target.dataset.fb; if (fb && form && form.opb) { const a = fb.split(','); form.opb[+a[0]][a[1]] = e.target.value; }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.classList && e.target.classList.contains('ordercam')) { const fl = e.target.files && e.target.files[0], side = e.target.dataset.side; e.target.value = ''; if (fl && isEd()) readOrderPhoto(fl, side); return; }
+  const oc = e.target.dataset && e.target.dataset.ocr; if (oc && form && form.kind === 'ocr') { const a = oc.split(','), r = form.rows[+a[0]]; r[a[1]] = a[1] === 'pos' ? +e.target.value : e.target.value; r.unsure = false; r.why = ''; ocrSheet(); return; }
   if (e.target.dataset && e.target.dataset.mplayer && A.role === 'admin') { const m = A.members.find((x) => x.user_id === e.target.dataset.mplayer), v = e.target.value || null; if (m) act(async () => { await db.updateMember(A.team.id, m.user_id, { player_id: v }); m.player_id = v; memberSheet(m.user_id); }, 'ひも付けを変更しました'); return; }
   if (e.target.id !== 'photo' || !e.target.files[0] || !isEd()) return;
   const pid = e.target.dataset.pid, ros = e.target.dataset.roster, fr = new FileReader();

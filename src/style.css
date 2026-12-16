@@ -305,3 +305,18 @@ header button.tn span{font-size:10px}
 .rates{display:flex;gap:16px;margin:4px 0 8px;font-size:12px}
 .rates span{display:flex;flex-direction:column}.rates small{color:var(--mute);font-size:10px}.rates b{font-size:16px}
 h3.sub{font-size:14px;margin:18px 0 8px}h3.sub small{font-size:11px;color:var(--mute);font-weight:500;margin-left:8px}
+/* オーダー表の写真から入力 */
+.camrow{margin-top:4px}
+.up.cam{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;font-size:13px;margin-top:4px;background:var(--card);position:relative}
+.alert.ok{color:var(--ink,#17191a);border-left-color:#2c6a50}
+.ocr{display:grid;gap:8px;margin-top:6px}
+.ocr>div{display:grid;grid-template-columns:24px 64px 1fr;gap:4px 6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.ocr>div.warn{background:rgba(204,58,43,.06)}
+.ocr i{font:800 16px var(--num);font-style:normal;text-align:center}
+.ocr select{border:1px solid var(--line);border-radius:4px;padding:8px 6px;background:var(--card);font-size:16px;min-width:0}
+.ocr small{grid-column:2 / 4;font-size:12px;color:var(--mute)}
+.wn{color:var(--red)}
+.ocrwait{text-align:center;padding:28px 0 18px}
+.ocrwait p{font-size:13px;color:var(--mute);margin:14px 0 0;line-height:1.7}
+.spin{display:inline-block;width:30px;height:30px;border:3px solid var(--line);border-top-color:#2c6a50;border-radius:50%;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}

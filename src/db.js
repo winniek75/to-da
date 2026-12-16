@@ -186,3 +186,15 @@ export async function qaProgress(teamId) {
 }
 export async function qaIssue(playerId) { return q(sb.rpc('qa_issue_code', { p_player: playerId })); }
 export async function qaRevoke(playerId) { await q(sb.from('qa_links').delete().eq('player_id', playerId)); }
+
+// オーダー表の写真を読み取る（Edge Function「read-order」。AI が手書きを読む）
+const OCR_MSG = { AUTH: 'ログインし直してから、もう一度お試しください。', FORBIDDEN: '読み取りは、記録・編集ができるアカウントだけが使えます。', IMAGE_SIZE: '写真が大きすぎます。もう一度撮り直してください。', NO_KEY: '読み取りの準備がまだできていません（管理者の設定待ち）。', BUSY: 'いま読み取りが混み合っています。少し待ってからもう一度お試しください。', REFUSED: 'この写真は読み取れませんでした。', TOO_LONG: 'この写真は読み取れませんでした。オーダー表だけが写るように撮り直してください。', AI_ERROR: '読み取りに失敗しました。もう一度お試しください。' };
+export async function readOrder(image, side, roster) {
+  const { data, error } = await sb.functions.invoke('read-order', { body: { image, media: 'image/jpeg', side, roster } });
+  if (error) {
+    let code = ''; try { code = (await error.context.json()).error; } catch (_) { /* 無視 */ }
+    if (OCR_MSG[code]) throw new Error(OCR_MSG[code]);
+    fail(error);
+  }
+  return data;
+}
