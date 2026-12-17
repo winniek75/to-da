@@ -10,6 +10,8 @@ export const EVENTS = [
   { k: 'exit', label: '打球速度', unit: 'km/h', low: false, dp: 0, ph: '例：110' },
   { k: 'first', label: '一塁到達', unit: '秒', low: true, dp: 2, ph: '例：4.30' },
   { k: 'bases', label: 'ベース一周', unit: '秒', low: true, dp: 2, ph: '例：16.50' },
+  { k: 'c2b', label: '二塁送球（捕手）', unit: '秒', low: true, dp: 2, ph: '例：2.10' },
+  { k: 'c3b', label: '三塁送球（捕手）', unit: '秒', low: true, dp: 2, ph: '例：1.85' },
 ];
 export const EV = {}; EVENTS.forEach((e) => { EV[e.k] = e; });
 

@@ -62,3 +62,9 @@ test('グラフ：点の数だけ丸を描き、自己ベストは赤', () => {
   assert.ok(M.chart(h.slice(0, 1), 'run50').includes('<circle'));
   assert.equal(M.monthsAgo('2026-12-16', 3), '2026-09-16');
 });
+
+test('捕手の二塁・三塁送球タイムは小さいほど良い', () => {
+  assert.equal(M.EV.c2b.unit, '秒'); assert.equal(M.better('c2b', 2.0, 2.2), true);
+  assert.equal(M.better('c3b', 1.9, 1.8), false);
+  assert.ok(M.EV.c2b.k.length <= 20 && M.EV.c3b.k.length <= 20); // データベースの長さ制限
+});
