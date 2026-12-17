@@ -18,7 +18,7 @@ const meId = () => (A.preview ? (E.LINEUP[0] && E.LINEUP[0].pid) : A.me);
 const can = (pid) => isEd() || PERM().stats === 'all' || (PERM().stats === 'self' && pid === meId());
 const seeLive = () => isEd() || PERM().live;
 const locked = (w) => '<div class="lock">' + w + 'は、編集者の設定により閲覧アカウントには公開されていません。</div>';
-const XY = { 1: [50, 64], 2: [50, 90], 3: [77, 58], 4: [63, 41], 5: [23, 58], 6: [37, 41], 7: [17, 23], 8: [50, 11], 9: [83, 23], 78: [33.5, 12], 89: [66.5, 12] };
+const XY = { 1: [50, 64], 2: [50, 90], 3: [77, 58], 4: [63, 41], 5: [23, 58], 6: [37, 41], 7: [17, 23], 8: [50, 11], 9: [83, 23], 78: [33.5, 12], 89: [66.5, 12], 10: [86, 84] };
 const PICK = [1, 2, 3, 4, 5, 6, 7, 8, 9, 78, 89];
 const SAMPLE = [
   ['青木 陽太', 1, '6年', '右投右打', [1, 6], [4, 3, 4, 5, 4, 5]], ['森 蓮', 2, '6年', '右投右打', [2, 3], [3, 4, 2, 4, 4, 5]], ['岡田 湊', 3, '5年', '左投左打', [3, 7, 9], [4, 4, 3, 3, 3, 3]],
@@ -79,6 +79,11 @@ function seasonLine(pid, y) {
   return r;
 }
 const liveScore = () => (E.G ? [E.total(1), E.total(0)] : [A.live.us, A.live.them]);
+
+/* ---------- 防御率（何回で計算するかはチームごとに決める） ---------- */
+const eraN = () => +(PERM().era || 7);
+const eraOf = (t) => E.era(t.er, t.o, eraN());
+const ERA_NOTE = () => '防御率＝自責点×' + eraN() + '÷投球回。自責点は、エラー・パスボール・タイブレークの走者などを除いて自動で計算した目安です。公式記録員の判断と違うときは、スコアブックの「失点の内訳」から直せます。';
 
 /* ---------- 保存 ---------- */
 let saveT = null, savingNow = false, dirty = false, lineupT = null;
@@ -278,7 +283,7 @@ function compose() {
 const F9 = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const blankOpl = () => F9.map(() => ({ n: '', no: '', pos: 0 }));
 function oplRows(opl, opb) {
-  const sel = (o, i) => '<select data-fo="' + i + ',pos" aria-label="' + (i + 1) + '番の守備位置"><option value="0">守備</option>' + F9.map((q) => '<option value="' + q + '"' + (+o.pos === q ? ' selected' : '') + '>' + POS[q] + '</option>').join('') + '</select>';
+  const sel = (o, i) => '<select data-fo="' + i + ',pos" aria-label="' + (i + 1) + '番の守備位置"><option value="0">守備</option>' + F9.map((q) => '<option value="' + q + '"' + (+o.pos === q ? ' selected' : '') + '>' + POS[q] + '</option>').join('') + '<option value="10"' + (+o.pos === 10 ? ' selected' : '') + '>DH</option></select>';
   return '<div class="opl">' + opl.map((o, i) => '<div><i>' + (i + 1) + '</i>' + sel(o, i) + '<input data-fo="' + i + ',n" maxlength="20" value="' + esc(o.n) + '" placeholder="名前"><input data-fo="' + i + ',no" inputmode="numeric" maxlength="3" value="' + esc(o.no) + '" placeholder="背番号"></div>').join('') + '</div>' +
     '<div class="sl">控えの選手</div><div class="opl ob">' + opb.map((o, i) => '<div><i>控</i><input data-fb="' + i + ',n" maxlength="20" value="' + esc(o.n) + '" placeholder="名前"><input data-fb="' + i + ',no" inputmode="numeric" maxlength="3" value="' + esc(o.no) + '" placeholder="背番号"></div>').join('') + '</div><button class="btn ghost" style="margin-top:8px" data-opbadd>＋ 控えを追加</button>';
 }
@@ -286,17 +291,23 @@ function oppSheet() {
   if (!form || form.kind !== 'opp') form = { kind: 'opp', opP: E.G.opP || '', opl: (E.G.opl || []).concat(blankOpl()).slice(0, 9).map((o) => ({ n: o.n || '', no: o.no || '', pos: o.pos || 0 })), opb: (E.G.opb || []).map((o) => ({ n: o.n || '', no: o.no || '', used: o.used || 0 })) };
   const hasP = form.opl.some((o) => +o.pos === 1 && (o.n || '').trim());
   openSheet('<h3>相手チームの選手' + X + '</h3><p class="hint" style="margin:0 0 8px">わかる範囲で大丈夫です。ここは名前・背番号・守備位置の登録と訂正用です。試合中の選手交代は、打順の行を押して行ってください。</p><div class="sl">打順</div>' + oplRows(form.opl, form.opb) +
-    (hasP ? '' : '<label class="fld2">ピッチャーの名前<small style="font-weight:500;color:var(--mute)">　打順がまだわからないとき</small><input data-f="opP" maxlength="20" value="' + esc(form.opP) + '" placeholder="名前"></label>') + '<button class="btn" data-saveopp>保存する</button>', 'opp');
+    (hasP ? '' : '<label class="fld2">ピッチャーの名前<small style="font-weight:500;color:var(--mute)">　相手がDHを使うとき・打順がわからないとき。投手が代わったら、ここの名前を書き換えます</small><input data-f="opP" maxlength="20" value="' + esc(form.opP) + '" placeholder="名前"></label>') + '<button class="btn" data-saveopp>保存する</button>', 'opp');
+}
+// 試合前に、DHを使うかどうかを選ぶ（ボードと、新しい試合の画面で使う）
+function dhBox() {
+  const on = E.dhOn(1), pt = on ? E.byId(E.LINEUP[9].pid) : null, d = on ? E.byId(E.LINEUP.find((x) => x.pos === 10).pid) : null;
+  return '<div class="step" style="margin-top:16px">DH（指名打者）<small>大会の決まりに合わせて選ぶ</small></div><div class="seg"><button data-dh="0" aria-pressed="' + !on + '">使わない</button><button data-dh="1" aria-pressed="' + on + '">使う</button></div>' +
+    (on ? '<p class="hint">投手は' + (pt ? esc(pt.name) : '未設定') + '（打順には入りません）。DHは' + (d ? esc(d.name) + 'です。' : '<b>まだ決まっていません。「ボード」の「DH」を押して選んでください。</b>') + '</p>' : '');
 }
 function newGameForm() {
-  if (!form || form.kind !== 'game') form = { kind: 'game', opp: '', date: today(), type: '練習試合', tour: '', venue: '', first: 0, showOpl: false, opl: blankOpl(), opb: [] };
+  if (!form || form.kind !== 'game') form = { kind: 'game', opp: '', date: today(), type: '練習試合', tour: '', venue: '', first: 0, showOpl: false, opP: '', opl: blankOpl(), opb: [] };
   const empty = E.LINEUP.filter((s) => !s.pid).length;
   return '<h2>新しい試合<small>記録を始める準備</small></h2>' + (empty ? '<div class="alert">打順に空きが' + empty + '枠あります。「ボード」で選手を入れてから始めると、成績が正しく残ります。</div>' : '') +
     '<label class="fld2">相手チーム名<input data-f="opp" maxlength="40" value="' + esc(form.opp) + '" placeholder="例：北町スターズ"></label>' +
     '<div class="row2"><label class="fld2">試合日<input type="date" data-f="date" value="' + esc(form.date) + '"></label><label class="fld2">種類<select data-f="type">' + ['練習試合', '公式戦', '大会', '紅白戦'].map((k) => '<option' + (form.type === k ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></label></div>' +
     metaFields(form) +
-    '<div class="step" style="margin-top:16px">自チームの攻撃</div><div class="seg"><button data-gfirst="1" aria-pressed="' + (form.first === 1) + '">先攻（表）</button><button data-gfirst="0" aria-pressed="' + (form.first === 0) + '">後攻（裏）</button></div>' +
-    '<div class="step" style="margin-top:18px">相手チームの選手<small>あとからでも入力できます。同じ相手と前に対戦していれば、自動で引き継ぎます</small></div>' + (form.showOpl ? oplRows(form.opl, form.opb) : '<button class="btn ghost" style="margin-top:4px" data-showopl>相手の打順・守備・控えを入力する</button>') +
+    '<div class="step" style="margin-top:16px">自チームの攻撃</div><div class="seg"><button data-gfirst="1" aria-pressed="' + (form.first === 1) + '">先攻（表）</button><button data-gfirst="0" aria-pressed="' + (form.first === 0) + '">後攻（裏）</button></div>' + dhBox() +
+    '<div class="step" style="margin-top:18px">相手チームの選手<small>あとからでも入力できます。同じ相手と前に対戦していれば、自動で引き継ぎます</small></div>' + (form.showOpl ? oplRows(form.opl, form.opb) + '<label class="fld2">相手ピッチャーの名前<small style="font-weight:500;color:var(--mute)">　相手がDHを使うとき・打順がわからないとき</small><input data-f="opP" maxlength="20" value="' + esc(form.opP) + '" placeholder="名前"></label>' : '<button class="btn ghost" style="margin-top:4px" data-showopl>相手の打順・守備・控えを入力する</button>') +
     '<button class="btn" data-startgame>この内容で試合を始める</button>';
 }
 // 大会名と会場の入力欄（新しい試合・試合の情報を直す、の両方で使う）
@@ -304,6 +315,7 @@ const metaFields = (f) => '<label class="fld2">大会・公式戦の名前<small
   '<label class="fld2">試合会場<small style="font-weight:500;color:var(--mute)">　なくてもOK</small><input data-f="venue" maxlength="60" value="' + esc(f.venue) + '" placeholder="例：市民球場 Bグラウンド"></label>';
 // 試合の種類・大会名・会場をつなげた短い説明（一覧や見出しに使う）
 const gameSub = (g, withVenue) => [g.kind, g.tournament, withVenue ? g.venue : ''].filter(Boolean).join('・');
+const ordN = (i) => (i === 9 ? '投' : i + 1);
 const liveG = () => (A.live && E.G ? E.G : null);
 const posAt = (g, t, i) => (t === 1 ? E.LINEUP[i].pos : (g.opl && g.opl[i] && g.opl[i].pos) || 0);
 const pIdx = (g, t) => (t === 1 ? E.LINEUP.findIndex((x) => x.pos === 1 && x.pid) : (g.opl || []).findIndex((x) => x.pos === 1));
@@ -321,15 +333,18 @@ function orderSheet(t) {
     const hs = E.slotHistory(g, t, i, slotStart(g, t, i, E.LINEUP)), last = hs.filter((e) => !e.move).pop(), pos = posAt(g, t, i), no = t === 0 ? (g.opl[i] || {}).no : (E.byId(E.LINEUP[i].pid) || {}).no;
     h += '<button class="rrow" data-slotsheet="' + t + ',' + i + '"><span class="on">' + (i + 1) + '</span><span class="pp' + (E.pendRole(g, t, i) ? ' pd' : '') + '">' + posTxt(g, t, i) + '</span><span class="info"><b>' + esc(last.name) + '</b><small>' + (last.start ? '先発' : roleL(last) + '・' + innOf(last) + 'から') + (no !== '' && no != null ? '・背番号' + esc(no) : '') + '</small></span><span class="fit">交代</span></button>';
   });
+  if (t === 1 && E.dhOn(1)) { const p = E.byId(E.LINEUP[9].pid); h += '<button class="rrow" data-slotsheet="1,9"><span class="on">投</span><span class="pp">投</span><span class="info"><b>' + esc(p ? p.name : '未設定') + '</b><small>打順には入らない投手（DHを使用中）</small></span><span class="fit">交代</span></button>'; }
+  if (t === 0 && E.dhOn(0)) h += '<button class="rrow" data-oppsheet><span class="on">投</span><span class="pp">投</span><span class="info"><b>' + esc(E.pitcherName(0)) + '</b><small>打順には入らない投手（DHを使用中）</small></span><span class="fit">名前を変更</span></button>';
   if (t === 0) h += '<div class="tools"><button data-oppsheet>名前・背番号・控えをまとめて編集</button></div>';
   openSheet(h, 'order');
 }
 // 1つの打順のシート：出場の流れ・交代・守備位置
 function slotCtx() {
-  if (view === 'book') { const c = bookCtx(); return c && c.g ? { g: c.g, live: c.live, lu: !c.live && c.lu && c.lu.length === 9 ? c.lu : E.LINEUP } : null; }
+  if (view === 'book') { const c = bookCtx(); return c && c.g ? { g: c.g, live: c.live, lu: !c.live && c.lu && c.lu.length >= 9 ? c.lu : E.LINEUP } : null; }
   const g = liveG(); return g ? { g, live: true, lu: E.LINEUP } : null;
 }
 function slotStart(g, t, i, lu) {
+  if (i === 9) return (E.byId((lu[9] || {}).pid) || {}).name || '投手（未設定）';
   const first = g.pa.find((x) => x.t === t && x.i === i);
   if (t === 1) return (E.byId(lu[i].pid) || {}).name || (first ? first.name : (i + 1) + '番（未設定）');
   return g.opl && g.opl[i] && g.opl[i].n ? g.opl[i].n : (first ? first.name : '相手' + (i + 1) + '番');
@@ -337,14 +352,14 @@ function slotStart(g, t, i, lu) {
 function slotSheet(t, i, role) {
   const c = slotCtx(); if (!c) return; const g = c.g, ed = isEd() && c.live && g === E.G, names = [g.opp || '相手チーム', A.team.name];
   const hist = E.slotHistory(g, t, i, slotStart(g, t, i, c.lu)), cur = hist.filter((e) => !e.move).pop().name, o = t === 0 ? (g.opl && g.opl[i]) || {} : null;
-  const pos = t === 1 ? (c.live ? E.LINEUP[i].pos : c.lu[i].pos) : (o.pos || 0), pid = t === 1 && c.live ? E.LINEUP[i].pid : null;
+  const cs = t === 1 ? (c.live ? E.LINEUP : c.lu)[i] || {} : o, pos = cs.pos || 0, pid = t === 1 && c.live ? cs.pid : null, dh = E.dhOn(t, g) && c.live, offP = i === 9; // offP=打順に入らない投手
   if (!form || form.kind !== 'slot' || form.t !== t || form.i !== i) form = { kind: 'slot', t, i, role: null, n: '', no: '', cn: o ? o.n || '' : '', cno: o ? o.no || '' : '' };
   if (role) form.role = role; const f = form, pr = c.live ? E.pendRole(g, t, i) : '';
-  let h = '<h3>' + (i + 1) + '番　' + esc(cur) + X + '</h3><p class="hint" style="margin:0">' + esc(names[t]) + (pr ? '・' + E.ROLE[pr] + 'で出場（守備はまだ決まっていません）' : pos ? '・' + (c.live ? 'いま' : '先発') + POSL[pos] : '') + (o && o.no ? '・背番号' + esc(o.no) : '') + '</p>' +
+  let h = '<h3>' + E.ordLab(i) + '　' + esc(cur) + X + '</h3><p class="hint" style="margin:0">' + esc(names[t]) + (pr ? '・' + E.ROLE[pr] + 'で出場（守備はまだ決まっていません）' : pos ? '・' + (c.live ? 'いま' : '先発') + POSL[pos] : '') + (o && o.no ? '・背番号' + esc(o.no) : '') + '</p>' +
     '<div class="sl">この打順の出場</div><ul class="log hs">' + hist.map((e) => (e.start ? '<li><span>先発</span>' + esc(e.name) + '</li>' : e.move ? '<li><span>' + innOf(e) + '</span>' + (E.ROLE[e.from] ? '守備につく' : '守備変更') + '　' + esc(e.name) + '（' + E.posLabel(e.from) + '→' + E.posLabel(e.to) + '）</li>' : '<li><span>' + innOf(e) + '</span><b class="rl' + (e.role ? ' ' + e.role : '') + '">' + roleL(e) + '</b>' + esc(e.name) + '</li>')).join('') + '</ul>';
   if (ed) {
-    const onB = E.slotOnBase(t, i), bat = E.batTeam() === t;
-    const posBox = '<div class="sl">' + (pr ? '守備につく位置を選ぶ' : '守備位置を変える') + '</div><div class="chips p9">' + F9.map((q) => '<button data-slotpos="' + q + '" aria-pressed="' + (!pr && pos === q) + '"' + (pr && pos === q ? ' class="was"' : '') + '>' + POS[q] + '</button>').join('') + '</div><p class="hint">' + (pr ? (pos ? '前の選手の位置は' + POSL[pos] + '（点線）です。' : '') + '選んだ位置で守備につきます。別の選手が守るときは「' + (bat ? '守備から交代' : '選手交代') + '」で入れ替えてください。' : 'そこを守っている選手とは入れ替わります。投手を選ぶと、ピッチャーの交代になります。') + '</p>';
+    const onB = offP ? -1 : E.slotOnBase(t, i), bat = !offP && E.batTeam() === t;
+    const posBox = '<div class="sl">' + (pr ? '守備につく位置を選ぶ' : '守備位置を変える') + '</div><div class="chips p9">' + F9.map((q) => '<button data-slotpos="' + q + '" aria-pressed="' + (!pr && pos === q) + '"' + (pr && pos === q ? ' class="was"' : '') + '>' + POS[q] + '</button>').join('') + '</div><p class="hint">' + (pr ? (pos ? '前の選手の位置は' + POSL[pos] + '（点線）です。' : '') + '選んだ位置で守備につきます。別の選手が守るときは「' + (bat ? '守備から交代' : '選手交代') + '」で入れ替えてください。' : pos === 10 ? 'DHが守備につくと、<b>DHは解除</b>されます。退いた選手の打順に、いまの投手が入ります。' : offP ? '投手がほかの守備につくと、<b>DHは解除</b>されます。投手はDHの打順に入り、そこを守っていた選手が投手になります。' : 'そこを守っている選手とは入れ替わります。投手を選ぶと、ピッチャーの交代になります。' + (dh ? '<b>投手を選ぶとDHは解除</b>され、いまの投手がDHの打順に入ります。' : '')) + '</p>' + (dh && (pos === 10 || offP) ? '<button class="btn ghost" style="margin-top:8px" data-enddh="' + t + '">DHを解除して、投手をDHの打順に入れる</button>' : '');
     if (pr) h += posBox;
     h += '<div class="sl">交代する</div><div class="chips">' + (bat ? '<button data-slotrole="PH" aria-pressed="' + (f.role === 'PH') + '">代打</button>' : '') + (onB >= 0 ? '<button data-slotrole="PR" aria-pressed="' + (f.role === 'PR') + '">代走（' + (onB + 1) + '塁）</button>' : '') + '<button data-slotrole="DEF" aria-pressed="' + (f.role === 'DEF') + '">' + (bat ? '守備から交代' : '選手交代') + '</button></div>';
     if (f.role && t === 1) {
@@ -361,6 +376,23 @@ function slotSheet(t, i, role) {
   if (pid && can(pid)) h += '<div class="tools"><button data-player="' + pid + '">選手カードを見る</button></div>';
   openSheet(h, 'slot' + t + i);
 }
+// タイブレークの案内（攻撃の始まりだけ、設定を変えられる）
+function tbBox() {
+  const g = E.G, on = g.tb && g.inn >= g.tb.inn, ready = E.tbReady();
+  if (on) return '<div class="tbx"><b>タイブレーク</b><span>' + g.tb.inn + '回から・' + E.tbText(g.tb) + '</span>' + (ready ? '<button data-tbsheet>変更</button>' : '') + '</div>';
+  return ready && g.inn >= 2 ? '<div class="tools" style="margin-top:12px"><button data-tbsheet>この回からタイブレークにする</button></div>' : '';
+}
+function tbSheet() {
+  const g = E.G, t = E.batTeam(); if (!E.tbReady()) return;
+  if (!form || form.kind !== 'tb') form = { kind: 'tb', bases: g.tb ? g.tb.bases : 12, outs: g.tb ? g.tb.outs : 0, lead: g.bat[t] };
+  const f = form, seg = (k, list) => '<div class="seg">' + list.map((x) => '<button data-tbset="' + k + ',' + x[0] + '" aria-pressed="' + (f[k] === x[0]) + '">' + x[1] + '</button>').join('') + '</div>';
+  const who = (d) => { const i = (f.lead - d + 18) % 9; return (i + 1) + '番 ' + E.batter(t, i).name; };
+  openSheet('<h3>タイブレーク' + X + '</h3><p class="hint" style="margin:0 0 8px">' + E.innLabel() + '（' + esc(E.teamNames(g)[t]) + 'の攻撃）から始めます。次の攻撃からも、同じ条件で自動で走者を置きます。</p>' +
+    '<div class="sl">走者</div>' + seg('bases', [[12, '一・二塁'], [2, '二塁だけ'], [123, '満塁']]) + '<div class="sl">アウト</div>' + seg('outs', [[0, '無死'], [1, '一死']]) +
+    '<label class="fld2">先頭打者<select data-f="lead">' + F9.map((_, i) => '<option value="' + i + '"' + (f.lead === i ? ' selected' : '') + '>' + (i + 1) + '番 ' + esc(E.batter(t, i).name) + (i === g.bat[t] ? '（続きの打順）' : '') + '</option>').join('') + '</select></label>' +
+    '<p class="hint">置かれる走者：' + (f.bases !== 2 ? '一塁 ' + esc(who(1)) + '、' : '') + '二塁 ' + esc(who(f.bases === 2 ? 1 : 2)) + (f.bases === 123 ? '、三塁 ' + esc(who(3)) : '') + '</p><p class="hint">この走者の得点は、投手の失点になりますが自責点にはなりません。代走は、設定したあと塁を押して出せます。</p>' +
+    '<button class="btn" data-tbgo>' + (g.tb ? 'この内容に変える' : 'タイブレークを始める') + '</button>' + (g.tb ? '<button class="btn ghost" data-tbend>タイブレークを取りやめる</button>' : ''), 'tb');
+}
 function vInput() {
   if (!A.live || !E.G) return newGameForm();
   const g = E.G, t = E.batTeam(), bn = E.batter(t, g.bat[t]), ft = 1 - t, n = E.pc(ft), LIMIT = A.team.pitch_limit, pct = Math.min(100, n / LIMIT * 100), on = g.bases.some((x) => x != null);
@@ -369,6 +401,7 @@ function vInput() {
     '<div><div class="eye">Pitcher</div><b><button ' + (pIdx(g, ft) >= 0 ? 'data-slotsheet="' + ft + ',' + pIdx(g, ft) + '"' : 'data-subsheet="' + ft + '"') + '>' + esc(E.pitcherName(ft)) + '</button></b><small><span class="num">' + n + '</span>球／目安<span class="num">' + LIMIT + '</span>球</small><div class="bar ' + (pct >= 100 ? 'x' : pct >= 80 ? 'w' : '') + '"><i style="width:' + pct + '%"></i></div></div></div>';
   const pl = E.pendList(ft);
   if (pl.length && !pending) h += '<div class="alert pdg"><b>守備を決めてください</b>代打・代走で出た選手がいます。名前を押して、守備位置を選ぶか、別の選手と交代してください。<div class="chips">' + pl.map((i) => '<button data-slotsheet="' + ft + ',' + i + '">' + (i + 1) + '番 ' + esc(E.batter(ft, i).name) + '（' + E.ROLE[E.pendRole(g, ft, i)] + '）</button>').join('') + '</div></div>';
+  if (!pending) h += tbBox();
   if (pending) h += compose();
   else {
     const dis = on ? '' : 'disabled';
@@ -389,7 +422,7 @@ function vInput() {
 const ROM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ'];
 const mainLab = (x) => (x.code === 'OUT' ? (x.bt ? BT[x.bt][0] : 'ア') : (x.code === 'OTHR' || x.code === 'OTHO') ? (x.note ? x.note.slice(0, 3) : '他') : CODE[x.code][0]);
 const subLab = (x) => (x.seq.length ? (x.code !== 'OUT' && x.bt && x.code !== 'SAC' && x.code !== 'SF' ? BT[x.bt][0] : '') + E.seqText(x.seq) : x.code === 'K' ? (x.kk === 'C' ? '見逃し' : '空振り') : '');
-function cell(x, chg, end) {
+function cell(x, chg, end, er) {
   const red = '#cc3a2b', ink = '#17191a', hit = HITN[x.code], P = [[47, 66], [71, 42], [47, 18], [23, 42], [47, 66]];
   let s = '<path d="M47 66 71 42 47 18 23 42Z" fill="' + (x.scored ? '#cc3a2b1f' : 'none') + '" stroke="#dad6c9" stroke-width="1"/>';
   for (let i = 0; i < x.reached; i++) s += '<path d="M' + P[i][0] + ' ' + P[i][1] + ' L' + P[i + 1][0] + ' ' + P[i + 1][1] + '" stroke="' + (x.scored ? red : ink) + '" stroke-width="2" stroke-linecap="round"/>';
@@ -405,6 +438,7 @@ function cell(x, chg, end) {
   if (x.rout) s += '<text x="72" y="22" text-anchor="end" font-size="7" font-weight="700" fill="' + red + '">' + WHY[x.rout.why][0] + '</text>';
   if (chg) s += '<text x="4" y="74" font-size="7.5" font-weight="700" fill="#1d4636">交代</text>';
   if (x.rbi) s += '<text x="' + (end ? 60 : 74) + '" y="73" text-anchor="end" font-size="8" font-weight="700" fill="' + red + '">打点' + x.rbi + '</text>';
+  if (x.scored && er != null) s += '<circle cx="47" cy="27.5" r="3" fill="' + (er ? red : 'none') + '" stroke="' + red + '" stroke-width="1.2"/>'; // 得点の●＝自責点、○＝自責点ではない
   if (end) s += '<path d="M63 75 L70 63 M68 75 L75 63" stroke="' + ink + '" stroke-width="1.6" stroke-linecap="round"/>'; // その回の最後の打者
   return '<svg viewBox="0 0 78 78">' + s + '</svg>';
 }
@@ -422,12 +456,24 @@ function pitchSection(g, team, names, live) {
     let cum = 0; const cols = []; for (let i = 1; i <= n; i++) cols.push(pt.inns[i] || null);
     const rowOf = (label, f, cls) => '<tr><td>' + label + '</td>' + cols.map((c) => '<td' + (cls && c ? cls(c) : '') + '>' + (c ? f(c) : '') + '</td>').join('') + '<td class="tt">' + f(pt.tot) + '</td></tr>';
     const cums = cols.map((c) => { if (!c) return null; cum += c.p; return cum; });
-    h += '<div class="pth"><b>' + esc(pt.name) + '</b><span>' + pt.tot.p + '球（ストライク' + pt.tot.s + '・ボール' + pt.tot.b + '・空振り' + pt.tot.sw + '）</span></div>' + rateLine(pt.tot) + '<div class="tw"><table class="st pt"><tr><th>回</th>' + cols.map((_, i) => '<th>' + (i + 1) + '</th>').join('') + '<th>計</th></tr>' +
+    h += '<div class="pth"><b>' + esc(pt.name) + '</b><span>' + pt.tot.p + '球（ストライク' + pt.tot.s + '・ボール' + pt.tot.b + '・空振り' + pt.tot.sw + '）</span></div><div class="rates"><span><small>投球回</small><b>' + E.ipText(pt.tot.o) + '</b></span><span><small>失点 / 自責点</small><b>' + pt.tot.r + ' / ' + pt.tot.er + '</b></span><span><small>防御率（' + eraN() + '回）</small><b>' + eraOf(pt.tot) + '</b></span></div>' + rateLine(pt.tot) + '<div class="tw"><table class="st pt"><tr><th>回</th>' + cols.map((_, i) => '<th>' + (i + 1) + '</th>').join('') + '<th>計</th></tr>' +
       rowOf('球数', (c) => c.p) +
       '<tr><td>累計</td>' + cums.map((v) => '<td' + (team === 1 && v != null && v >= LIMIT ? ' style="color:var(--red);font-weight:800"' : '') + '>' + (v == null ? '' : v) + '</td>').join('') + '<td class="tt"></td></tr>' +
-      rowOf('ストライク', (c) => c.s) + rowOf('ボール', (c) => c.b) + rowOf('空振り', (c) => c.sw) + rowOf('ストライク率', (c) => pctOf(E.pitchRates(c).strike)) + rowOf('ボール率', (c) => pctOf(E.pitchRates(c).ball)) + rowOf('空振り率', (c) => pctOf(E.pitchRates(c).swing)) + rowOf('打者', (c) => c.bf) + rowOf('被安打', (c) => c.h) + rowOf('奪三振', (c) => c.k) + rowOf('与四死球', (c) => c.bb) + rowOf('失点', (c) => c.r) + '</table></div>';
+      rowOf('ストライク', (c) => c.s) + rowOf('ボール', (c) => c.b) + rowOf('空振り', (c) => c.sw) + rowOf('ストライク率', (c) => pctOf(E.pitchRates(c).strike)) + rowOf('ボール率', (c) => pctOf(E.pitchRates(c).ball)) + rowOf('空振り率', (c) => pctOf(E.pitchRates(c).swing)) + rowOf('打者', (c) => c.bf) + rowOf('被安打', (c) => c.h) + rowOf('奪三振', (c) => c.k) + rowOf('与四死球', (c) => c.bb) + rowOf('失点', (c) => c.r) + rowOf('自責点', (c) => c.er) + rowOf('投球回', (c) => E.ipText(c.o)) + '</table></div>';
   });
-  return h + '<p class="hint">ファウルと打った球はストライクに数えています。' + RATE_NOTE + '失点は、その投手が出した走者が生還した数です。' + (team === 1 ? '累計が目安の' + LIMIT + '球以上になると赤で表示します。' : '') + '</p>';
+  return h + '<p class="hint">ファウルと打った球はストライクに数えています。' + RATE_NOTE + '失点は、その投手が出した走者が生還した数です。' + ERA_NOTE() + (team === 1 ? '累計が目安の' + LIMIT + '球以上になると赤で表示します。' : '') + '</p>';
+}
+// 失点の内訳：1点ごとに、自責点かどうかと理由を出す（編集者はここから直せる）
+function runSection(g, team) {
+  const rs = E.runInfo(g).filter((v) => v.t === 1 - team).sort((a, b) => a.k - b.k); if (!rs.length) return '';
+  const n = rs.filter((v) => v.chk).length, ed = isEd();
+  return '<h2>失点の内訳<small>' + rs.length + '点のうち自責点' + rs.filter((v) => v.er).length + (ed ? '・押すと直せます' : '') + '</small></h2>' + (n && ed ? '<div class="alert">エラーなどがからんだ点が' + n + '点あります。「確認」の点は、自責点かどうかを見てください。</div>' : '') +
+    '<div class="glist">' + rs.map((v) => { const x = g.pa[v.k]; return '<button class="grow" ' + (ed ? 'data-ersheet="' + v.k + '"' : 'data-cell="' + v.k + '"') + '><span class="d">' + x.inn + '回</span><span class="info"><b>' + esc(E.runnerName(x)) + '</b><small>投手 ' + esc(v.pn || '—') + (v.set ? '・手で決めた値' : v.why ? '・' + esc(v.why) : '') + '</small></span>' + (v.chk && ed ? '<span class="ck">確認</span>' : '') + '<span class="rs ' + (v.er ? 'w' : '') + '" style="width:auto;white-space:nowrap">' + (v.er ? '自責' : '自責でない') + '</span></button>'; }).join('') + '</div>';
+}
+function erSheet(k) {
+  const c = bookCtx(); if (!c || !c.g) return; const v = E.runInfo(c.g).find((q) => q.k === k), x = c.g.pa[k]; if (!v) return;
+  openSheet('<h3>' + x.inn + '回の失点　' + esc(E.runnerName(x)) + X + '</h3><div class="note">' + esc(E.desc(x)) + '</div><p class="hint">投手：' + esc(v.pn || '—') + '<br>自動の計算：' + (v.auto ? '自責点' : '自責点ではない') + (v.why ? '（' + esc(v.why) + '）' : '') + '</p><div class="sl">この点は</div><div class="chips">' +
+    [['', '自動の計算どおり'], ['1', '自責点にする'], ['0', '自責点にしない']].map((o) => '<button data-erset="' + k + ',' + o[0] + '" aria-pressed="' + ((v.set ? String(v.er) : '') === o[0]) + '">' + o[1] + '</button>').join('') + '</div><p class="hint">エラーやパスボールがなくても入っていた点なら「自責点にする」、なければ入らなかった点なら「自責点にしない」です。</p><div class="tools"><button data-cell="' + k + '">このマスの記録を見る</button></div>', 'er' + k);
 }
 const oppName = (g, i) => (g.opl && g.opl[i] && g.opl[i].n ? g.opl[i].n : '相手' + (i + 1) + '番');
 function bookCtx() {
@@ -443,14 +489,14 @@ function vBook() {
   if (!c) return sel('試合を選んでください') + '<div class="empty">' + (finals().length ? '上の「試合を選ぶ」から、見返したい試合を選んでください。' : 'まだ試合の記録がありません。' + (isEd() ? '「スコア入力」から始められます。' : '')) + '</div>';
   const label = (c.live ? '記録中' : fmtDate(c.meta.played_on)) + '　対 ' + esc(c.meta.opponent || '相手チーム');
   if (!c.g) { if (!c.live) needState(c.meta.id); return sel(label) + '<div class="empty">' + (A.states[c.meta.id] === false ? 'この試合のスコアブックは保存されていません。' : '読み込み中…') + '</div>'; }
-  const g = c.g, lu = c.lu && c.lu.length === 9 ? c.lu : E.LINEUP, names = [c.meta.opponent || '相手チーム', A.team.name], t = bookTeam, rows = [];
+  const g = c.g, lu = c.lu && c.lu.length >= 9 ? c.lu : E.LINEUP, names = [c.meta.opponent || '相手チーム', A.team.name], t = bookTeam, rows = [];
   // 列は回ごと。打者一巡で同じ回に2度打った選手がいれば、その回だけ列を増やす
   const bt = E.batTeam(g), nInn = Math.max(3, c.live ? g.inn : Math.max(g.score[0].length, g.score[1].length), ...g.pa.map((x) => x.inn)), wid = [], prevName = {};
   for (let k = 1; k <= nInn; k++) wid[k] = 1;
   for (let i = 0; i < 9; i++) { rows[i] = {}; g.pa.forEach((x, k) => { if (x.t !== t || x.i !== i) return; (rows[i][x.inn] || (rows[i][x.inn] = [])).push(k); }); for (let k = 1; k <= nInn; k++) wid[k] = Math.max(wid[k], (rows[i][k] || []).length + (c.live && bt === t && g.inn === k && g.bat[t] === i ? 1 : 0)); }
   const endIx = {}; g.pa.forEach((x, k) => { if (x.t === t && !(g.inn === x.inn && bt === t && c.live)) endIx[x.inn] = k; }); const ends = {}; Object.keys(endIx).forEach((k) => { ends[endIx[k]] = 1; });
   const firstPa = (i) => { for (let k = 1; k <= nInn; k++) if (rows[i][k]) return g.pa[rows[i][k][0]]; return null; };
-  const fix = isEd();
+  const fix = isEd(), erOf = {}; E.runInfo(g).forEach((v) => { erOf[v.k] = v.er; });
   let h = sel(label) + metaNote(c.meta) + scoreboard(g, names, !c.live) + '<h2>スコアブック<small>マスを押すと一球ごとの流れ' + (fix ? '（記録の訂正もここから）' : '') + '、名前を押すと代打・代走などの出場の流れが見られます</small></h2><div class="seg">' + [1, 0].map((k) => '<button data-team="' + k + '" aria-pressed="' + (t === k) + '">' + esc(names[k]) + '</button>').join('') + '</div><div class="scroll"><table class="bk"><tr><th>打順</th>';
   for (let k = 1; k <= nInn; k++) h += '<th colspan="' + wid[k] + '"' + (c.live && g.inn === k ? ' class="cur"' : '') + '>' + k + '回</th>'; h += '</tr>';
   for (let i = 0; i < 9; i++) {
@@ -462,16 +508,18 @@ function vBook() {
       const list = rows[i][k] || [];
       for (let j = 0; j < wid[k]; j++) {
         const ix = list[j], x = ix != null ? g.pa[ix] : null, ch = x && prevName[i] != null && prevName[i] !== x.name; if (x) prevName[i] = x.name;
-        h += '<td class="c' + (c.live && !x && bt === t && g.inn === k && g.bat[t] === i && j === list.length ? ' nx' : '') + (j === wid[k] - 1 ? ' ie' : '') + '">' + (x ? '<button data-cell="' + ix + '" aria-label="' + k + '回 ' + esc(E.desc(x)) + '">' + cell(x, ch, ends[ix]) + '</button>' : '') + '</td>';
+        h += '<td class="c' + (c.live && !x && bt === t && g.inn === k && g.bat[t] === i && j === list.length ? ' nx' : '') + (j === wid[k] - 1 ? ' ie' : '') + '">' + (x ? '<button data-cell="' + ix + '" aria-label="' + k + '回 ' + esc(E.desc(x)) + '">' + cell(x, ch, ends[ix], erOf[ix]) + '</button>' : '') + '</td>';
       }
     }
     h += '</tr>';
   }
   h += '</table></div>';
+  if (t === 1 && lu[9]) h += '<div class="tools"><button data-slotsheet="1,9">投手（打順に入らない）　' + esc(E.slotHistory(g, 1, 9, slotStart(g, 1, 9, lu)).filter((e) => !e.move).map((e) => e.name).join(' → ')) + '</button></div>';
+  if (g.tb) h += '<p class="hint">' + g.tb.inn + '回からタイブレーク（' + E.tbText(g.tb) + '）。「TB」のマスは、置かれた走者です。打席には数えません。</p>';
   const sl = (g.subs || []); if (sl.length) h += '<h2>選手交代・守備変更<small>' + sl.length + '件</small></h2><ul class="log">' + sl.map((e) => '<li><span>' + e.inn + '回' + (e.half ? '裏' : '表') + '</span>' + esc(E.subText(e)) + '</li>').join('') + '</ul>';
-  h += pitchSection(g, t, names, c.live);
+  h += pitchSection(g, t, names, c.live) + runSection(g, t);
   const delBtn = isEd() ? '<button class="btn ghost" data-editgame="' + c.meta.id + '">試合の情報を直す（相手・日付・大会名・会場）</button><button class="btn ghost del" data-delgame="' + c.meta.id + '">この試合を削除する</button>' : '';
-  return h + '<div class="legend"><span>' + mk('B') + 'ボール</span><span>' + mk('C') + '見逃し</span><span>' + mk('S') + '空振り</span><span>' + mk('F') + 'ファウル</span><span>' + mk('X') + '打った</span><span>ゴ6-3＝ショートゴロ</span><span>直7＝レフトへのライナー</span><span>盗・暴・逸・ボ＝進塁の理由</span><span>Ⅰ Ⅱ Ⅲ＝アウトの順</span><span>右下の ⁄⁄ ＝その回の最後の打者</span><span>赤＝ヒットと得点</span></div>' + delBtn;
+  return h + '<div class="legend"><span>' + mk('B') + 'ボール</span><span>' + mk('C') + '見逃し</span><span>' + mk('S') + '空振り</span><span>' + mk('F') + 'ファウル</span><span>' + mk('X') + '打った</span><span>ゴ6-3＝ショートゴロ</span><span>直7＝レフトへのライナー</span><span>盗・暴・逸・ボ＝進塁の理由</span><span>Ⅰ Ⅱ Ⅲ＝アウトの順</span><span>右下の ⁄⁄ ＝その回の最後の打者</span><span>赤＝ヒットと得点</span><span>ひし形の中の●＝自責点</span><span>○＝自責点ではない得点</span></div>' + delBtn;
 }
 function cellSheet(k) {
   const c = bookCtx(); if (!c || !c.g) return; const x = c.g.pa[k]; let b = 0, s = 0, ex = '';
@@ -498,7 +546,7 @@ function fixPaSheet(k) {
   const f = form, opt = (list, cur, lab) => list.map((v) => '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(lab(v)) + '</option>').join('');
   let h = '<h3>' + (x.i + 1) + '番 ' + esc(x.name) + '　' + x.inn + '回の記録を直す' + X + '</h3><div class="note">いまの記録：' + esc(E.desc(x)) + (x.rbi ? '　打点' + x.rbi : '') + '</div>';
   if (x.t === 1 && E.PLAYERS.length) h += '<label class="fld2">打った選手<select data-f="pid">' + (x.pid && !E.byId(x.pid) ? '<option value="' + esc(x.pid) + '" selected>' + esc(x.name) + '</option>' : '') + (x.pid ? '' : '<option value="" selected>' + esc(x.name) + '</option>') + opt(E.PLAYERS.map((p) => p.id), f.pid, (id) => { const p = E.byId(id); return p.no + '　' + p.name; }) + '</select></label>';
-  h += '<div class="row2"><label class="fld2">結果<select data-f="code">' + opt(FIXC, f.code, fixLabel) + '</select></label><label class="fld2">打球<select data-f="bt">' + opt(['', 'G', 'F', 'L', 'B'], f.bt, (v) => (v ? BT[v][1] : 'なし')) + '</select></label></div>' +
+  h += '<div class="row2"><label class="fld2">結果<select data-f="code">' + opt(x.code === 'TB' ? ['TB'] : FIXC, f.code, fixLabel) + '</select></label><label class="fld2">打球<select data-f="bt">' + opt(['', 'G', 'F', 'L', 'B'], f.bt, (v) => (v ? BT[v][1] : 'なし')) + '</select></label></div>' +
     '<div class="row2"><label class="fld2">守備の流れ<input data-f="seq" inputmode="numeric" maxlength="20" value="' + esc(f.seq) + '" placeholder="例：6-3"></label><label class="fld2">打点<select data-f="rbi">' + opt([0, 1, 2, 3, 4], f.rbi, String) + '</select></label></div>' +
     '<div class="row2"><label class="fld2">この走者が進んだところ<select data-f="reached"' + (onB ? ' disabled' : '') + '>' + opt([0, 1, 2, 3, 4], f.reached, (v) => REACH[v]) + '</select></label><label class="fld2">何アウト目か<select data-f="outNo">' + opt([0, 1, 2, 3], f.outNo, (v) => (v ? v + 'アウト目' : 'アウトではない')) + '</select></label></div>' +
     '<label class="fld2">メモ<input data-f="note" maxlength="40" value="' + esc(f.note) + '" placeholder="なくてもOK"></label>' +
@@ -509,7 +557,7 @@ function fixPaSheet(k) {
 function parseSeq(v) {
   v = String(v || '').replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).trim(); if (!v) return [];
   const parts = /[^0-9]/.test(v) ? v.split(/[^0-9]+/).filter(Boolean) : (v === '78' || v === '89' ? [v] : v.split(''));
-  const out = parts.map(Number); return out.every((q) => POS[q]) ? out : null;
+  const out = parts.map(Number); return out.every((q) => POS[q] && q !== 10) ? out : null;
 }
 // 試合の情報（相手・日付・種類・大会名・会場）を直す
 function editGameSheet(id) {
@@ -542,7 +590,7 @@ function vLive() {
   const ptb = E.pitchTable(g, 1);
   ks.forEach((n) => { const v = g.pcBy[1][n] || 0, pt = ptb.find((x) => x.name === n), r = E.pitchRates(pt && pt.tot); h += '<tr><td>' + esc(n) + (n === E.pitcherName(1) ? '（登板中）' : '') + '</td><td>' + v + '</td><td style="color:' + (v >= LIMIT ? 'var(--red)' : 'inherit') + '">' + Math.max(0, LIMIT - v) + '</td><td>' + pctOf(r.strike) + '</td><td>' + pctOf(r.ball) + '</td><td>' + pctOf(r.swing) + '</td></tr>'; });
   h += '</table></div><h2>この試合の打撃成績<small>自動集計</small></h2><div class="tw"><table class="st"><tr><th>選手</th><th>打数</th><th>安打</th><th>打点</th><th>得点</th><th>四死球</th><th>三振</th><th>盗塁</th></tr>';
-  E.LINEUP.forEach((s, i) => { const p = E.byId(s.pid); if (!p || !can(p.id)) return; const l = E.line(p.id, g); h += '<tr><td><button data-player="' + p.id + '">' + (i + 1) + '　' + esc(p.name) + '</button></td><td>' + l.ab + '</td><td>' + l.h + '</td><td>' + l.rbi + '</td><td>' + l.run + '</td><td>' + l.bb + '</td><td>' + l.k + '</td><td>' + l.sb + '</td></tr>'; });
+  E.LINEUP.forEach((s, i) => { const p = E.byId(s.pid); if (!p || !can(p.id)) return; const l = E.line(p.id, g); h += '<tr><td><button data-player="' + p.id + '">' + ordN(i) + '　' + esc(p.name) + '</button></td><td>' + l.ab + '</td><td>' + l.h + '</td><td>' + l.rbi + '</td><td>' + l.run + '</td><td>' + l.bb + '</td><td>' + l.k + '</td><td>' + l.sb + '</td></tr>'; });
   let ex = '', k = 0;
   g.pa.forEach((x) => { if (x.t !== 1 || !x.seq.length || !can(x.pid)) return; const q = XY[x.seq[0]]; k++; const cx = q[0] + ((k * 7) % 9 - 4), cy = q[1] + ((k * 5) % 7 - 3); ex += '<path d="M50 90 L' + cx + ' ' + cy + '" stroke="' + (HITN[x.code] ? '#ffb4a8' : '#fffefb') + '" stroke-width=".5" opacity=".7"/><circle cx="' + cx + '" cy="' + cy + '" r="2" fill="' + (HITN[x.code] ? '#cc3a2b' : '#fffefb') + '" stroke="#17191a" stroke-width=".4"/>'; });
   return h + '</table></div><h2>打球方向<small>自チーム</small></h2><div class="pick" style="max-width:300px;margin:0">' + fieldSvg(ex) + '</div><div class="legend"><span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="#cc3a2b"/></svg>ヒット</span><span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="#fffefb" stroke="#17191a"/></svg>アウト・その他</span></div>';
@@ -578,15 +626,16 @@ function vPitchStats() {
   if (!isEd() && PERM().stats !== 'all') return ''; // 「本人の分だけ」の閲覧アカウントには出さない
   const gs = finals().filter((g) => g.season === YEAR), hasLive = A.live && E.G && A.live.season === YEAR;
   let wait = 0; const by = {}, order = [];
-  const addG = (st) => { E.pitchTable(st, 1).forEach((pt) => { if (!by[pt.name]) { by[pt.name] = { g: 0, p: 0, s: 0, b: 0, sw: 0, bf: 0, h: 0, k: 0, bb: 0, r: 0 }; order.push(pt.name); } const t = by[pt.name]; t.g++; Object.keys(pt.tot).forEach((k) => { t[k] += pt.tot[k]; }); }); };
+  const addG = (st) => { E.pitchTable(st, 1).forEach((pt) => { if (!by[pt.name]) { by[pt.name] = { g: 0, p: 0, s: 0, b: 0, sw: 0, bf: 0, h: 0, k: 0, bb: 0, r: 0, o: 0, er: 0 }; order.push(pt.name); } const t = by[pt.name]; t.g++; Object.keys(pt.tot).forEach((k) => { t[k] += pt.tot[k]; }); }); };
   gs.forEach((g) => { const st = A.states[g.id]; if (st === undefined || st === null) { wait++; needState(g.id); } else if (st && st.state) addG(st.state); });
   if (hasLive) addG(E.G);
   let h = '<h3 class="sub">投手成績<small>自チームの投手・一球ごとの記録から集計</small></h3>';
   if (wait) h += '<p class="hint">試合の記録を読み込み中…（残り' + wait + '試合）</p>';
   if (!order.length) return h + (wait ? '' : '<p class="hint">この年度の登板記録はまだありません。</p>');
-  h += '<div class="tw"><table class="st"><tr><th>投手</th><th>登板</th><th>球数</th><th>ストライク率</th><th>ボール率</th><th>空振り率</th><th>打者</th><th>被安打</th><th>奪三振</th><th>与四死球</th><th>失点</th></tr>' +
-    order.map((n) => { const t = by[n], r = E.pitchRates(t); return '<tr><td>' + esc(n) + '</td><td>' + t.g + '</td><td>' + t.p + '</td><td>' + pctOf(r.strike) + '</td><td>' + pctOf(r.ball) + '</td><td>' + pctOf(r.swing) + '</td><td>' + t.bf + '</td><td>' + t.h + '</td><td>' + t.k + '</td><td>' + t.bb + '</td><td>' + t.r + '</td></tr>'; }).join('') + '</table></div>';
-  return h + '<p class="hint">ファウルと打った球はストライクに数えています。' + RATE_NOTE + '投手は名前ごとにまとめています。</p>';
+  if (isEd()) h += '<div class="sl">防御率の計算</div><div class="seg">' + [5, 6, 7, 9].map((n) => '<button data-era="' + n + '" aria-pressed="' + (eraN() === n) + '">' + n + '回</button>').join('') + '</div><p class="hint">チームの試合の回数に合わせて選びます。</p>';
+  h += '<div class="tw"><table class="st"><tr><th>投手</th><th>登板</th><th>防御率</th><th>投球回</th><th>失点</th><th>自責点</th><th>球数</th><th>ストライク率</th><th>ボール率</th><th>空振り率</th><th>打者</th><th>被安打</th><th>奪三振</th><th>与四死球</th></tr>' +
+    order.map((n) => { const t = by[n], r = E.pitchRates(t); return '<tr><td>' + esc(n) + '</td><td>' + t.g + '</td><td><b>' + eraOf(t) + '</b></td><td>' + E.ipText(t.o) + '</td><td>' + t.r + '</td><td>' + t.er + '</td><td>' + t.p + '</td><td>' + pctOf(r.strike) + '</td><td>' + pctOf(r.ball) + '</td><td>' + pctOf(r.swing) + '</td><td>' + t.bf + '</td><td>' + t.h + '</td><td>' + t.k + '</td><td>' + t.bb + '</td></tr>'; }).join('') + '</table></div>';
+  return h + '<p class="hint">ファウルと打った球はストライクに数えています。' + RATE_NOTE + ERA_NOTE() + '投手は名前ごとにまとめています。以前の試合の自責点は、残っている記録からの見積もりです。</p>';
 }
 // 大会名・会場の表示
 const metaNote = (g) => (g.tournament || g.venue ? '<p class="hint" style="margin:8px 0 0">' + (g.tournament ? '🏆 ' + esc(g.tournament) : '') + (g.tournament && g.venue ? '　' : '') + (g.venue ? '📍 ' + esc(g.venue) : '') + '</p>' : '');
@@ -607,17 +656,18 @@ function delSheet(id) {
 
 /* ---------- ボード・選手 ---------- */
 function orow(s, i) {
-  const p = E.byId(s.pid), bad = p && p.pos.indexOf(s.pos) < 0, ed = isEd(), pdr = liveG() ? E.pendRole(E.G, 1, i) : '';
-  return '<div class="orow" data-idx="' + i + '"><button class="grip" data-grip="' + i + '" ' + (ed ? '' : 'style="pointer-events:none"') + ' aria-label="' + (i + 1) + '番の打順を動かす。上下キーでも動かせます">' + (ed ? '<svg viewBox="0 0 12 18" fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="9" cy="3" r="1.4"/><circle cx="3" cy="9" r="1.4"/><circle cx="9" cy="9" r="1.4"/><circle cx="3" cy="15" r="1.4"/><circle cx="9" cy="15" r="1.4"/></svg>' : '') + '<span class="n">' + (i + 1) + '</span></button><span class="p' + (bad && !pdr ? ' warn' : '') + (pdr ? ' pd' : '') + '">' + (PCH[pdr] || POS[s.pos]) + '</span>' +
+  const p = E.byId(s.pid), bad = p && s.pos !== 10 && p.pos.indexOf(s.pos) < 0, ed = isEd(), pdr = liveG() ? E.pendRole(E.G, 1, i) : '';
+  return '<div class="orow" data-idx="' + i + '">' + (i === 9 ? '<span class="gp"><span class="n">投</span></span>' : '<button class="grip" data-grip="' + i + '" ' + (ed ? '' : 'style="pointer-events:none"') + ' aria-label="' + (i + 1) + '番の打順を動かす。上下キーでも動かせます">' + (ed ? '<svg viewBox="0 0 12 18" fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="9" cy="3" r="1.4"/><circle cx="3" cy="9" r="1.4"/><circle cx="9" cy="9" r="1.4"/><circle cx="3" cy="15" r="1.4"/><circle cx="9" cy="15" r="1.4"/></svg>' : '') + '<span class="n">' + (i + 1) + '</span></button>') + '<span class="p' + (bad && !pdr ? ' warn' : '') + (pdr ? ' pd' : '') + '">' + (PCH[pdr] || POS[s.pos]) + '</span>' +
     (p ? '<button class="who" ' + (liveG() && seeLive() ? 'data-slotsheet="1,' + i + '"' : 'data-player="' + p.id + '"') + '>' + (p.photo && (ed || PERM().photo) ? av(p, 'sm') : '') + '<span style="min-width:0"><b>' + esc(p.name) + '</b><small>' + esc([p.grade, p.bt].filter(Boolean).join('・')) + '</small></span></button>' + (ov(p) != null ? '<span class="bn ovc"><small>総合</small>' + ov(p) + '</span>' : '') + '<span class="bn"><small>背番号</small>' + p.no + '</span>'
       : '<button class="who" ' + (ed ? 'data-slot="' + s.pos + '"' : '') + '><span><b style="color:var(--mute)">未設定</b><small>' + (ed ? '押して選手を入れる' : '') + '</small></span></button>') + '</div>';
 }
 const bseg = () => (liveG() && seeLive() ? '<div class="seg bt">' + [1, 0].map((k) => '<button data-bteam="' + k + '" aria-pressed="' + (boardTeam === k) + '">' + esc(E.teamNames(E.G)[k]) + '</button>').join('') + '</div>' : '');
-function vBoardOpp() {
+function vBoardOpp() { // 相手チームのボード
   const g = E.G, ed = isEd(), opl = g.opl || [], ob = g.opb || [];
   let h = bseg() + '<h2>相手チーム<small>' + (ed ? '打順を押すと、交代（代打・代走）や守備位置の変更ができます' : '名前を押すと、出場の流れが見られます') + '</small></h2><div class="cols"><div><div class="fld">' + fieldSvg();
-  F9.forEach((pos) => {
+  F9.concat(E.dhOn(0) ? [10] : []).forEach((pos) => {
     const i = opl.findIndex((x) => x.pos === pos), o = opl[i];
+    if (pos === 1 && !o && E.dhOn(0)) { h += '<button class="spot opp" ' + (ed ? 'data-oppsheet' : 'disabled') + ' style="left:' + XY[1][0] + '%;top:' + XY[1][1] + '%" aria-label="ピッチャー">' + av(null) + '<span class="ps">投</span><span class="nm">' + esc(E.pitcherName(0)) + '</span></button>'; return; }
     h += '<button class="spot opp' + (o ? '' : ' none') + '" ' + (o ? 'data-slotsheet="0,' + i + '"' : ed ? 'data-oppos="' + pos + '"' : '') + ' style="left:' + XY[pos][0] + '%;top:' + XY[pos][1] + '%" aria-label="' + POSL[pos] + ' ' + esc(o ? oppName(g, i) : '未設定') + '">' + (o ? (o.no ? '<span class="av">' + esc(o.no) + '</span>' : av(null)) : '<span class="av">＋</span>') + '<span class="ps' + (o && E.pendRole(g, 0, i) ? ' pd' : '') + '">' + (o && E.pendRole(g, 0, i) ? PCH[E.pendRole(g, 0, i)] + '→' : '') + POS[pos] + '</span><span class="nm">' + esc(o ? oppName(g, i) : '未設定') + '</span></button>';
   });
   h += '</div>' + (opl.some((x) => x.pos) ? '' : '<p class="hint">' + (ed ? '守備位置を押すと、そこを守る選手を打順から選べます。' : '守備位置はまだ登録されていません。') + '</p>') + '</div><div><h2 style="margin-top:14px">打順</h2><div class="order">' + opl.map((o, i) => {
@@ -640,12 +690,12 @@ function oppBenchSheet(b) {
 function vBoard() {
   if (boardTeam === 0 && liveG() && seeLive()) return vBoardOpp();
   const used = {}, ed = isEd(); let warn = 0;
-  let h = bseg() + '<h2>オーダーボード<small>' + (ed ? '守備位置を押すと、選手の入れ替えと写真の登録ができます' : '名前を押すと選手カードが開きます') + '</small></h2><div class="cols"><div>' + (() => { const t = teamOv(); if (!t) return ''; return '<div class="tov"><div><small>チーム総合</small><b>' + t.ov + '</b></div><div class="tsk">' + SKL.map((l, i) => '<span><small>' + l + '</small>' + t.sk[i] + '</span>').join('') + '</div></div><p class="hint" style="margin:4px 0 10px">打順に入っている' + t.n + '人の平均です。総合は、スキル6項目（各5段階）の平均を100点満点に直した値です。</p>'; })() + '<div class="fld">' + fieldSvg();
+  let h = bseg() + '<h2>オーダーボード<small>' + (ed ? '守備位置を押すと、選手の入れ替えと写真の登録ができます' : '名前を押すと選手カードが開きます') + '</small></h2><div class="cols"><div>' + (() => { const t = teamOv(); if (!t) return ''; return '<div class="tov"><div><small>チーム総合</small><b>' + t.ov + '</b></div><div class="tsk">' + SKL.map((l, i) => '<span><small>' + l + '</small>' + t.sk[i] + '</span>').join('') + '</div></div><p class="hint" style="margin:4px 0 10px">' + (E.dhOn(1) ? '打順と投手の' : '打順に入っている') + t.n + '人の平均です。総合は、スキル6項目（各5段階）の平均を100点満点に直した値です。</p>'; })() + '<div class="fld">' + fieldSvg();
   E.LINEUP.forEach((s, si) => {
-    const p = E.byId(s.pid); if (p) used[p.id] = 1; const pdr = liveG() ? E.pendRole(E.G, 1, si) : '', bad = p && p.pos.indexOf(s.pos) < 0 && !pdr; if (bad) warn++;
+    const p = E.byId(s.pid); if (p) used[p.id] = 1; const pdr = liveG() ? E.pendRole(E.G, 1, si) : '', bad = p && s.pos !== 10 && p.pos.indexOf(s.pos) < 0 && !pdr; if (bad) warn++;
     h += '<button class="spot' + (bad ? ' warn' : '') + (p ? '' : ' none') + '" ' + (ed ? 'data-slot="' + s.pos + '"' : p ? 'data-player="' + p.id + '"' : '') + ' style="left:' + XY[s.pos][0] + '%;top:' + XY[s.pos][1] + '%" aria-label="' + POSL[s.pos] + ' ' + esc(p ? p.name : '未設定') + '">' + (p ? av(p) : '<span class="av">＋</span>') + '<span class="ps' + (pdr ? ' pd' : '') + '">' + (pdr ? PCH[pdr] + '→' : '') + POS[s.pos] + '</span>' + (ov(p) != null ? '<span class="ovb">' + ov(p) + '</span>' : '') + '<span class="nm">' + esc(p ? p.name : '未設定') + '</span></button>';
   });
-  h += '</div>' + (warn ? '<div class="alert">赤枠の' + warn + '人は「守れるポジション」に入っていない位置です。</div>' : '') + '</div><div><h2 style="margin-top:14px">打順<small>' + (ed ? '左の ⠿ をつまんで上下にスライド' + (liveG() ? '・名前を押すと交代' : '') : '') + '</small></h2><div class="order" id="order">' + E.LINEUP.map(orow).join('') + '</div><h2>ベンチ</h2><div class="bench">' +
+  h += '</div>' + (warn ? '<div class="alert">赤枠の' + warn + '人は「守れるポジション」に入っていない位置です。</div>' : '') + '</div><div><h2 style="margin-top:14px">打順<small>' + (ed ? '左の ⠿ をつまんで上下にスライド' + (liveG() ? '・名前を押すと交代' : '') : '') + '</small></h2><div class="order" id="order">' + E.LINEUP.slice(0, 9).map(orow).join('') + '</div>' + (E.dhOn(1) ? '<div class="order" style="border-top:0">' + orow(E.LINEUP[9], 9) + '</div><p class="hint">投手は打順に入りません（DHを使用中）。</p>' : '') + (ed && !liveG() ? dhBox() : '') + '<h2>ベンチ</h2><div class="bench">' +
     E.PLAYERS.filter((p) => !used[p.id]).map((p) => '<button class="chipb" data-player="' + p.id + '">' + av(p, 'sm') + esc(p.name) + '</button>').join('') + (ed ? '<button class="chipb" data-addplayer style="padding-left:13px">＋ 選手を追加</button>' + (srcTeams().length ? '<button class="chipb" data-import style="padding-left:13px">＋ ほかのチームから</button>' : '') : '') + '</div>' +
     (E.PLAYERS.length ? '<p class="hint">名前を押すと、成績や守れるポジションが見られます。</p>' : '<div class="empty">' + (ed ? '「＋ 選手を追加」から、チームの選手を登録してください。' : '選手がまだ登録されていません。') + '</div>') + '</div></div>';
   return h + qaCard();
@@ -657,8 +707,8 @@ function rosterSheet(pos) {
   h += '<div class="sl">' + (cur ? '選手を入れ替える' : '選手を入れる') + '</div>';
   if (!E.PLAYERS.length) h += '<p class="hint">選手がまだいません。</p>';
   E.PLAYERS.slice().sort((a, b) => (b.pos.indexOf(pos) >= 0) - (a.pos.indexOf(pos) >= 0)).forEach((p) => {
-    const s = E.LINEUP.find((x) => x.pid === p.id), fit = p.pos.indexOf(pos) >= 0;
-    h += '<button class="rrow" data-assign="' + pos + ',' + p.id + '">' + av(p) + '<span class="info"><b>' + esc(p.name) + '</b><small>' + (s ? 'いま ' + POSL[s.pos] : 'ベンチ') + '・守れる：' + (p.pos.map((q) => POS[q]).join(' ') || '未登録') + (ov(p) != null ? '・総合' + ov(p) : '') + '</small></span><span class="fit' + (fit ? '' : ' no') + '">' + (fit ? '守れる' : '未経験') + '</span></button>';
+    const s = E.LINEUP.find((x) => x.pid === p.id), fit = pos === 10 || p.pos.indexOf(pos) >= 0;
+    h += '<button class="rrow" data-assign="' + pos + ',' + p.id + '">' + av(p) + '<span class="info"><b>' + esc(p.name) + '</b><small>' + (s ? 'いま ' + POSL[s.pos] : 'ベンチ') + '・守れる：' + (p.pos.map((q) => POS[q]).join(' ') || '未登録') + (ov(p) != null ? '・総合' + ov(p) : '') + '</small></span><span class="fit' + (fit ? '' : ' no') + '">' + (pos === 10 ? '選ぶ' : fit ? '守れる' : '未経験') + '</span></button>';
   });
   h += '<div class="tools"><button data-addplayer>＋ 選手を追加</button>' + (cur ? '<button data-unassign="' + pos + '">ベンチに下げる</button>' : '') + '</div>';
   openSheet(h);
@@ -711,6 +761,7 @@ function playerForm(id) {
 function baseSheet(b) {
   const r = E.G.bases[b]; if (r == null) return; const blocked = b < 2 && E.G.bases[b + 1] != null, to = b === 2 ? 'ホームへ' : (b + 2) + '塁へ';
   openSheet('<h3>' + (b + 1) + '塁ランナー　' + esc(E.runnerName(E.G.pa[r])) + X + '</h3><div class="sl">進む（' + to + '）' + (blocked ? '　※前の塁にランナーがいます' : '') + '</div><div class="g4">' + ['SB', 'WP', 'PB', 'BK'].map((w) => '<button class="k" data-run="' + b + ',adv,' + w + '" ' + (blocked ? 'disabled' : '') + '>' + WHY[w][1] + '</button>').join('') + '</div><div class="g2" style="margin-top:6px"><button class="k" data-run="' + b + ',adv,ADV" ' + (blocked ? 'disabled' : '') + '>そのほかの進塁<small>送球の間・タッチアップなど</small></button><button class="k" data-run="' + b + ',back" ' + (b === 0 || E.G.bases[b - 1] != null ? 'disabled' : '') + '>1つ前の塁に戻す<small>進みすぎの修正</small></button></div>' +
+    '<div class="g2" style="margin-top:6px"><button class="k" data-run="' + b + ',adv,ER" ' + (blocked ? 'disabled' : '') + '>エラーで進塁<small>失策を1つ数える</small></button><button class="k" data-run="' + b + ',adv,E2" ' + (blocked ? 'disabled' : '') + '>同じエラーで進塁<small>2人目からの走者・失策は増えない</small></button></div>' +
     '<div class="sl">アウト</div><div class="g4" style="grid-template-columns:repeat(3,1fr)">' + ['CS', 'PO', 'RO'].map((w) => '<button class="k" data-run="' + b + ',out,' + w + '">' + WHY[w][1] + '</button>').join('') + '</div>' +
     '<div class="sl">交代</div><div class="tools" style="margin-top:0"><button data-slotsheet="' + E.G.pa[r].t + ',' + E.G.pa[r].i + '" data-prole="PR">代走を出す</button></div>');
 }
@@ -983,7 +1034,7 @@ function render() {
 }
 
 /* ---------- 操作 ---------- */
-const EDIT = ['qa', 'qaissue', 'qarevoke', 'pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2', 'fixpa', 'savepa', 'editgame', 'savemeta', 'import', 'impsrc', 'imppick', 'impcopy', 'impgo', 'pmeas', 'msbulk', 'msbev', 'msbulksave', 'msadd', 'msfev', 'mssave1', 'msdel', 'msdel2'];
+const EDIT = ['qa', 'qaissue', 'qarevoke', 'pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2', 'fixpa', 'savepa', 'editgame', 'savemeta', 'import', 'impsrc', 'imppick', 'impcopy', 'impgo', 'dh', 'enddh', 'tbsheet', 'tbset', 'tbgo', 'tbend', 'era', 'ersheet', 'erset', 'pmeas', 'msbulk', 'msbev', 'msbulksave', 'msadd', 'msfev', 'mssave1', 'msdel', 'msdel2'];
 document.addEventListener('click', (e) => {
   if (e.target.id === 'sheet') { closeSheet(); return; }
   const t = e.target.closest('button'); if (!t || t.disabled) return; const d = t.dataset, g = E.G;
@@ -1116,6 +1167,25 @@ document.addEventListener('click', (e) => {
   else if (d.all) { E.allAdv(d.all); rec = true; }
   else if (d.base !== undefined) { if (A.live && g && view !== 'book' || (view === 'book' && !bookGame && A.live)) baseSheet(+d.base); return; }
   else if (d.run) { const a = d.run.split(','); if (a[1] === 'adv') E.runnerAdv(+a[0], a[2]); else if (a[1] === 'back') E.runnerBack(+a[0]); else E.runnerOut(+a[0], a[2]); closeSheet(); rec = true; }
+  else if (d.era) { const p = Object.assign({}, PERM(), { era: +d.era }); A.team.perm = p; db.updateTeam(A.team.id, { perm: p }).catch((er) => toast(er.message)); }
+  // ---- DH・タイブレーク・自責点 ----
+  else if (d.dh) { if (liveG()) return; if (E.setDH(d.dh === '1')) saveLineup(); if (d.dh === '1' && view === 'board') { render(); rosterSheet(10); return; } }
+  else if (d.enddh) { if (!E.endDH(+d.enddh)) return; if (d.enddh === '1') saveLineup(); closeSheet(); toast('DHを解除しました'); rec = true; }
+  else if ('tbsheet' in d) { form = null; tbSheet(); return; }
+  else if (d.tbset) { const a = d.tbset.split(','); form[a[0]] = +a[1]; tbSheet(); return; }
+  else if ('tbgo' in d) { const f = form; if (!E.setTb({ bases: f.bases, outs: f.outs, lead: +f.lead })) { toast('攻撃が始まっているので変えられません'); return; } closeSheet(); toast('タイブレーク（' + E.tbText(E.G.tb) + '）にしました'); rec = true; }
+  else if ('tbend' in d) { if (E.endTb()) rec = true; closeSheet(); }
+  else if (d.ersheet) { erSheet(+d.ersheet); return; }
+  else if (d.erset) {
+    const a = d.erset.split(','), k = +a[0], c = bookCtx(), er = a[1] === '' ? null : +a[1]; if (!c || !c.g) return;
+    if (c.live) { E.correctLive(k, { er }); touch(); render(); erSheet(k); return; }
+    const g2 = JSON.parse(JSON.stringify(c.g)), meta = c.meta; E.correctPa(g2, k, { er });
+    act(async () => {
+      const res = await db.saveGame(meta, g2, E.allLines(g2), { us: E.total(1, g2), them: E.total(0, g2) }, A.lines.filter((l) => l.game_id === meta.id).map((l) => l.player_id));
+      const i = A.games.findIndex((x2) => x2.id === meta.id); if (i >= 0) A.games[i] = res.game;
+      A.lines = A.lines.filter((l) => l.game_id !== meta.id).concat(res.lines); A.states[meta.id] = { state: g2, lineup: (A.states[meta.id] || {}).lineup || null }; erSheet(k);
+    }, '自責点を直しました'); return;
+  }
   else if (d.lim) { const v = Math.max(20, Math.min(200, A.team.pitch_limit + +d.lim)); A.team.pitch_limit = v; db.updateTeam(A.team.id, { pitch_limit: v }).catch((er) => toast(er.message)); }
   // ---- 試合の開始・終了・削除 ----
   else if (d.gfirst) form.first = +d.gfirst;
@@ -1139,7 +1209,7 @@ document.addEventListener('click', (e) => {
     if (!ok) { toast('交代できませんでした'); return; }
     toast(E.subText(E.G.subs[E.G.subs.length - 1]) + ' を記録しました'); closeSheet(); rec = true;
   }
-  else if (d.slotpos) { const f = form; if (E.swapPos(f.t, f.i, +d.slotpos)) { if (f.t === 1) saveLineup(); touch(); render(); } slotSheet(f.t, f.i); return; }
+  else if (d.slotpos) { const f = form, dh0 = E.dhOn(f.t); if (E.swapPos(f.t, f.i, +d.slotpos)) { if (f.t === 1) saveLineup(); touch(); render(); if (dh0 && !E.dhOn(f.t)) { closeSheet(); toast('DHを解除しました。投手も打順に入ります'); return; } } slotSheet(f.t, f.i); return; }
   else if ('slotsave' in d) { const f = form, o = E.G.opl[f.i]; o.n = (f.cn || '').trim(); o.no = (f.cno || '').trim(); closeSheet(); rec = true; }
   else if (d.oppos) { opposSheet(+d.oppos); return; }
   else if (d.oppos2) { const a = d.oppos2.split(','); E.swapPos(0, +a[1], +a[0]); closeSheet(); rec = true; }
@@ -1153,11 +1223,11 @@ document.addEventListener('click', (e) => {
   else if ('startgame' in d) {
     const f = form; act(async () => {
       const date = f.date || today(), oppN = (f.opp || '').trim();
-      let opl = f.opl.map((o) => ({ n: (o.n || '').trim(), no: (o.no || '').trim(), pos: +o.pos || 0 })), opP = '', opb = f.opb.map((o) => ({ n: (o.n || '').trim(), no: (o.no || '').trim() })).filter((o) => o.n);
+      let opl = f.opl.map((o) => ({ n: (o.n || '').trim(), no: (o.no || '').trim(), pos: +o.pos || 0 })), opP = (f.opP || '').trim(), opb = f.opb.map((o) => ({ n: (o.n || '').trim(), no: (o.no || '').trim() })).filter((o) => o.n);
       { const seen = {}; opl.forEach((o) => { if (o.pos && seen[o.pos]) o.pos = 0; seen[o.pos] = 1; }); }
       if (oppN && !opl.some((o) => o.n)) { // 同じ相手との直近の試合から、相手の打順を引き継ぐ
         const prev = finals().find((x) => x.opponent === oppN);
-        if (prev) { try { const ps = A.states[prev.id] || await db.loadState(prev.id); if (ps && ps.state && ps.state.opl) { opl = ps.state.opl.map((o) => ({ n: o.n || '', no: o.no || '', pos: o.pos || 0 })); opP = ps.state.opP || ''; opb = (ps.state.opb || []).map((o) => ({ n: o.n || '', no: o.no || '' })); } } catch (_) { /* 引き継げなくても開始はできる */ } }
+        if (prev) { try { const ps = A.states[prev.id] || await db.loadState(prev.id); if (ps && ps.state && ps.state.opl) { opl = ps.state.opl.map((o) => ({ n: o.n || '', no: o.no || '', pos: o.pos || 0 })); opP = opP || ps.state.opP || ''; opb = (ps.state.opb || []).map((o) => ({ n: o.n || '', no: o.no || '' })); } } catch (_) { /* 引き継げなくても開始はできる */ } }
       }
       const st = E.newGame({ opp: oppN, first: f.first, opl, opP, opb }); boardTeam = 1;
       const meta = { season: E.seasonOf(date), played_on: date, opponent: (f.opp || '').trim(), kind: f.type, first: f.first }, tour = (f.tour || '').trim(), venue = (f.venue || '').trim();
@@ -1175,7 +1245,7 @@ document.addEventListener('click', (e) => {
   else if (d.assign) {
     const q = d.assign.split(','), pos = +q[0], pid = q[1], s = E.LINEUP.find((x) => x.pos === pos), o = E.LINEUP.find((x) => x.pid === pid), live = A.live && E.G, np = E.byId(pid);
     if (o) {
-      if (o !== s) { if (live) { E.swapPos(1, E.LINEUP.indexOf(o), pos); rec = true; } else { const op = o.pos; o.pos = pos; s.pos = op; } }
+      if (o !== s) { if (live) { if (pos === 10) { toast('試合中は、守備についている選手をDHにはできません。ベンチの選手を選んでください'); return; } E.swapPos(1, E.LINEUP.indexOf(o), pos); rec = true; } else E.place(pos, pid); }
     } else if (live && np) { E.subIn(1, E.LINEUP.indexOf(s), { pid }, ''); rec = true; } else s.pid = pid;
     saveLineup(); closeSheet();
   }
@@ -1264,9 +1334,9 @@ document.addEventListener('submit', (e) => {
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'memo' && pending) pending.note = e.target.value;
-  const k = e.target.dataset && e.target.dataset.f; if (k && form) form[k] = e.target.value;
+  const k = e.target.dataset && e.target.dataset.f; if (k && form) form[k] = e.target.value; if (k === 'lead' && form && form.kind === 'tb') { form.lead = +form.lead; tbSheet(); }
   const mv = e.target.dataset && e.target.dataset.mv; if (mv && form && form.kind === 'mbulk') { form.vals[mv] = e.target.value; const n = Object.keys(form.vals).filter((x) => String(form.vals[x]).trim()).length, bt = document.querySelector('[data-msbulksave]'); if (bt) { bt.disabled = !n; bt.textContent = n ? n + '人分を保存する' : '記録を入力してください'; } }
-  const fo = e.target.dataset && e.target.dataset.fo; if (fo && form && form.opl) { const a = fo.split(','); form.opl[+a[0]][a[1]] = e.target.value; }
+  const fo = e.target.dataset && e.target.dataset.fo; if (fo && form && form.opl) { const a = fo.split(','); form.opl[+a[0]][a[1]] = e.target.value; if (a[1] === 'pos' && form.kind === 'opp') oppSheet(); }
   const fb = e.target.dataset && e.target.dataset.fb; if (fb && form && form.opb) { const a = fb.split(','); form.opb[+a[0]][a[1]] = e.target.value; }
 });
 document.addEventListener('change', (e) => {
@@ -1279,7 +1349,7 @@ document.addEventListener('change', (e) => {
 });
 // 打順のドラッグ入れ替え
 let drag = null;
-function commitOrder() { const list = $('#order'); if (!list) return; const old = E.LINEUP; E.setLineup([].map.call(list.children, (r) => old[+r.dataset.idx])); saveLineup(); }
+function commitOrder() { const list = $('#order'); if (!list) return; const old = E.LINEUP; E.setLineup([].map.call(list.children, (r) => old[+r.dataset.idx]).concat(old.slice(9))); saveLineup(); }
 document.addEventListener('pointerdown', (e) => { const g = e.target.closest('.grip'); if (!g || !isEd()) return; const row = g.closest('.orow'); drag = { row, list: row.parentNode }; row.classList.add('drag'); e.preventDefault(); });
 document.addEventListener('pointermove', (e) => {
   if (!drag) return; const rows = [].slice.call(drag.list.children), di = rows.indexOf(drag.row);
