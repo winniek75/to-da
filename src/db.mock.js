@@ -56,3 +56,21 @@ export async function qaIssue(pid) {
   return code;
 }
 export async function qaRevoke(pid) { QA.links = QA.links.filter((l) => l.player_id !== pid); }
+// 測定記録（確認用。?mock=1&meas=1 でサンプルの記録が入る）
+let MS = [];
+export async function measList(tid) {
+  if (!MS.length && new URLSearchParams(location.search).has('meas')) {
+    const ps = T.players.filter((p) => p.team_id === tid), on = (m, d) => '2026-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    ps.forEach((p, i) => {
+      const k = (i % 5) * 0.12;
+      [[5, 10], [7, 12], [9, 20], [12, 6]].forEach((md, j) => {
+        MS.push({ id: id(), team_id: tid, player_id: p.id, event: 'run50', value: Math.round((9.4 - j * 0.25 - k + (j === 2 ? 0.2 : 0)) * 100) / 100, measured_on: on(md[0], md[1]), note: '', created_at: on(md[0], md[1]) + 'T10:00:00' });
+        MS.push({ id: id(), team_id: tid, player_id: p.id, event: 'throw', value: Math.round((32 + j * 3 + (i % 4) * 2.5) * 10) / 10, measured_on: on(md[0], md[1]), note: '', created_at: on(md[0], md[1]) + 'T10:00:01' });
+      });
+      if (i < 6) MS.push({ id: id(), team_id: tid, player_id: p.id, event: 'pitch', value: 78 + i * 3, measured_on: on(12, 6), note: '', created_at: on(12, 6) + 'T10:00:02' });
+    });
+  }
+  return clone(MS.filter((r) => r.team_id === tid));
+}
+export async function measAdd(tid, rows) { const add = rows.map((r) => Object.assign({ id: id(), team_id: tid, note: '', created_at: new Date().toISOString() }, r)); MS.push(...clone(add)); return clone(add); }
+export async function measDelete(mid) { MS = MS.filter((r) => r.id !== mid); }
