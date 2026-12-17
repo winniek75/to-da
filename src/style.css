@@ -305,3 +305,7 @@ header button.tn span{font-size:10px}
 .rates{display:flex;gap:16px;margin:4px 0 8px;font-size:12px}
 .rates span{display:flex;flex-direction:column}.rates small{color:var(--mute);font-size:10px}.rates b{font-size:16px}
 h3.sub{font-size:14px;margin:18px 0 8px}h3.sub small{font-size:11px;color:var(--mute);font-weight:500;margin-left:8px}
+
+/* タイブレーク・自責点 */
+.tbx{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid var(--line);font-size:13px}.tbx span{flex:1;min-width:0}.tbx button{min-height:36px;padding:0 14px;border:1px solid var(--line);font-weight:700;font-size:13px}
+.ck{flex:none;font-size:11px;font-weight:700;color:var(--red);border:1px solid var(--red);padding:2px 6px}
