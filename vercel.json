@@ -1,0 +1,5 @@
+{
+  "redirects": [
+    { "source": "/:path*", "destination": "https://to-da.leapxwise.com/:path*", "permanent": true }
+  ]
+}
