@@ -22,6 +22,7 @@ const MSG = [
   [/ADMIN_ROLE_FIXED/, '管理者の役割は、本人だけが変更できます。'],
   [/LAST_ADMIN/, '管理者が1人だけのときは、管理者をおりられません。先に別の人を管理者にしてください。'],
   [/duplicate key/i, 'すでに登録されています。'],
+  [/NOT_OPERATOR/, '運営ダッシュボードは、運営のアカウントだけが見られます。'],
   [/row-level security|permission denied/i, 'この操作をする権限がありません。'],
   [/Failed to fetch|NetworkError|fetch failed/i, '通信できませんでした。電波の状態を確認してください。'],
 ];
@@ -201,3 +202,7 @@ export async function measAdd(teamId, rows) {
   return (data || []).map((r) => Object.assign(r, { value: Number(r.value) }));
 }
 export async function measDelete(id) { await q(sb.from('measurements').delete().eq('id', id)); }
+
+// 運営ダッシュボード：運営に登録したアカウントだけが数字を受け取れる（データベース側で確認している）
+export async function isOperator() { const { data, error } = await sb.rpc('ops_is_operator'); if (error) return false; return data === true; }
+export async function opsDashboard() { return q(sb.rpc('ops_dashboard')); }
