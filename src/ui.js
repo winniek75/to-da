@@ -160,6 +160,7 @@ async function enter(teamId) {
   try {
     A.teams = await db.myTeams(A.user.id);
     try { A.made = await db.myTeamCount(A.user.id); } catch (_) { A.made = 0; } // 自分が作ったチームの数（上限の案内用）
+    if (db.isOperator) db.isOperator().then((v) => { A.op = v; }, () => { A.op = false; }); // 運営アカウントだけメニューに「運営ダッシュボード」
     if (INV || !A.teams.length) { A.screen = 'onboard'; A.showCreate = false; render(); return; } // 招待リンクから来た人は、参加の画面だけ
     let saved = null; try { saved = localStorage.getItem('toda:team'); } catch (_) { /* 無視 */ }
     const pick = A.teams.find((t) => t.team.id === (teamId || saved)) || A.teams[0];
@@ -889,11 +890,54 @@ function menuSheet() {
   h += '<div class="tools"><button data-onboard>' + (viewerOnly() ? 'ほかのチームに参加する' : 'チームを作る・参加する') + '</button></div><p class="hint" style="margin:6px 0 0">高学年・低学年などは、チームを分けて作ると、名簿・試合・成績・保護者の閲覧が混ざりません。同じ選手は「＋ ほかのチームから」で両方に入れられます。</p>';
   if (A.role === 'admin') { if (!form || form.kind !== 'team') form = { kind: 'team', name: A.team.name }; h += '<div class="sl">チーム名の変更</div><label class="fld2"><input data-f="name" maxlength="60" value="' + esc(form.name) + '"></label><button class="btn ghost" data-renameteam>チーム名を保存</button>'; }
   h += '<div class="sl">あそんで学ぶ</div>' + qaCard();
+  if (A.op) h += '<div class="sl">運営</div><div class="tools"><button data-ops>運営ダッシュボード</button></div><p class="hint" style="margin:6px 0 0">このボタンは運営のアカウントにだけ出ています。</p>';
   h += '<div class="sl">このアプリについて</div><div class="mlinks">' + TERMS_A + PRIVACY_A + '<a href="mailto:' + CONTACT + '">お問い合わせ（' + CONTACT + '）</a></div>';
   h += '<div class="sl">アカウント</div><p class="hint" style="margin:0">' + esc(A.user.email || '') + '</p><button class="btn ghost" data-logout>ログアウト</button>';
   openSheet(h, 'menu');
 }
 
+
+/* ---------- 運営ダッシュボード（運営アカウントだけ。数字はデータベース側で運営かどうかを確かめてから返る） ---------- */
+let OPS = null, opsErr = '';
+function openOps() {
+  A.screen = 'ops'; OPS = null; opsErr = ''; render();
+  db.opsDashboard().then((d) => { OPS = d; }, (e) => { opsErr = e.message || 'エラーが発生しました'; }).then(() => { if (A.screen === 'ops') render(); });
+}
+const opsDay = (v) => { const d = new Date(v); return (d.getMonth() + 1) + '/' + d.getDate(); };
+const opsAgo = (v) => { const n = Math.floor((Date.now() - new Date(v).getTime()) / 864e5); return n <= 0 ? '今日' : n === 1 ? '昨日' : n + '日前'; };
+function vOps() {
+  const head = '<div class="ops"><div class="opsh"><button class="lnk" data-backapp>← もどる</button><h2>運営ダッシュボード</h2><button class="lnk" data-opsreload' + (OPS || opsErr ? '' : ' disabled') + '>更新</button></div>';
+  if (opsErr) return head + '<div class="msg">' + esc(opsErr) + '</div></div>';
+  if (!OPS) return head + '<p class="hint">読み込み中…</p></div>';
+  const t = OPS.totals, tile = (label, v, sub) => '<div class="tile"><small>' + label + '</small><b>' + Number(v).toLocaleString() + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>';
+  let h = head + '<p class="hint" style="margin:0 0 12px">' + new Date(OPS.generated_at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' 時点。テスト用に作ったアカウント・チームも含みます。</p>';
+  h += '<div class="tiles">' +
+    tile('登録アカウント', t.users, '30日で +' + t.new_users_30d) +
+    tile('チーム', t.teams, '30日で +' + t.new_teams_30d) +
+    tile('試合', t.games, '30日で +' + t.games_30d) +
+    tile('最近ログイン', t.active_7d, '7日以内（30日以内 ' + t.active_30d + '）') + '</div>';
+  h += '<div class="sl">アカウントの内訳</div><table class="st opst"><tbody>' +
+    '<tr><th>チームの管理者</th><td>' + t.admins + '人</td></tr>' +
+    '<tr><th>編集者（スコア当番など）</th><td>' + t.editors + '人</td></tr>' +
+    '<tr><th>閲覧者（保護者など）</th><td>' + t.viewers + '人</td></tr>' +
+    '<tr><th>まだどのチームにも入っていない</th><td>' + t.users_no_team + '人</td></tr>' +
+    '<tr><th>メール確認がまだ</th><td>' + (t.users - t.users_confirmed) + '人</td></tr>' +
+    '<tr><th>試合を記録したチーム</th><td>' + t.teams_with_games + ' / ' + t.teams + 'チーム</td></tr>' +
+    '<tr><th>登録された選手</th><td>' + t.players + '人</td></tr></tbody></table><p class="hint">1人が2つのチームで別の役割を持つと、両方に数えます。</p>';
+  // 週ごとの増え方（1系列の棒グラフ。数字は下の表にも出す）
+  const W = OPS.weeks || [], key = A.opsKey || 'users', KL = { users: '登録', teams: 'チーム', games: '試合' };
+  const max = Math.max(1, ...W.map((w) => w[key]));
+  h += '<div class="sl">週ごとの増え方（月曜はじまり・直近12週）</div><div class="seg opsseg">' + Object.keys(KL).map((k) => '<button data-opskey="' + k + '" aria-pressed="' + (k === key) + '">' + KL[k] + '</button>').join('') + '</div>';
+  h += '<div class="opsbars" role="img" aria-label="週ごとの新しい' + KL[key] + 'の数">' + W.map((w) => '<div class="ob" title="' + opsDay(w.week) + 'の週：' + w[key] + '"><i>' + (w[key] || '') + '</i><span style="height:' + Math.round(w[key] / max * 100) + '%"></span><small>' + opsDay(w.week) + '</small></div>').join('') + '</div>';
+  h += '<details class="opsdt"><summary>表で見る</summary><table class="st opst"><thead><tr><th>週</th><th>登録</th><th>チーム</th><th>試合</th></tr></thead><tbody>' + W.slice().reverse().map((w) => '<tr><td>' + opsDay(w.week) + '〜</td><td>' + w.users + '</td><td>' + w.teams + '</td><td>' + w.games + '</td></tr>').join('') + '</tbody></table></details>';
+  // チームごと
+  h += '<div class="sl">チームごと（新しい順）</div>';
+  (OPS.teams || []).forEach((m) => {
+    h += '<div class="rrow opstm"><span class="info"><b>' + esc(m.name) + (m.operator ? ' <em>運営</em>' : '') + '</b><small>' + opsDay(m.created_at) + 'に作成・最後の動き ' + opsAgo(m.last_activity) + '</small><small>メンバー ' + (m.admins + m.editors + m.viewers) + '人（管理' + m.admins + '・編集' + m.editors + '・閲覧' + m.viewers + '）／選手 ' + m.players + '人／試合 ' + m.games + '／測定 ' + m.measurements + '</small></span></div>';
+  });
+  if (!(OPS.teams || []).length) h += '<p class="hint">まだチームはありません。</p>';
+  return h + '<p class="hint" style="margin-top:16px">「運営」の印は、運営のアカウントが作ったチームです。</p></div>';
+}
 
 /* ---------- ルール学習（おじワイズの野球なるほどQ&A と選手コードで結びつけた記録） ---------- */
 const QA_CAT = [['B', 'バッター'], ['P', 'ピッチャー'], ['R', 'ランナー'], ['F', '守備'], ['I', '妨害'], ['G', '得点・試合'], ['U', '審判・ことば']];
@@ -1065,6 +1109,7 @@ function render() {
   if (A.screen === 'loading') { root.innerHTML = '<div class="center"><div class="box" style="text-align:center"><h1>TO-DA<small>読み込み中…</small></h1></div></div>'; return; }
   if (A.screen === 'auth') { root.innerHTML = vAuth(); return; }
   if (A.screen === 'onboard') { root.innerHTML = vOnboard(); return; }
+  if (A.screen === 'ops') { root.innerHTML = vOps(); return; }
   const vw = !isEd(); if (vw && view === 'input') view = 'board';
   const tabs = [['board', 'ボード', '<path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/><path d="M12 9.5l2.5 2.5-2.5 2.5L9.5 12z"/>'], ['input', 'スコア入力', '<circle cx="12" cy="12" r="8.5"/><path d="M6.3 5.8c2.6 3.4 2.6 9 0 12.4M17.7 5.8c-2.6 3.4-2.6 9 0 12.4"/>'], ['book', 'スコアブック', '<rect x="4.5" y="3.5" width="15" height="17" rx="1"/><path d="M4.5 9h15M4.5 14.5h15M10 3.5v17"/>'], ['stats', '成績', '<path d="M5 19.5v-8M11 19.5v-15M17 19.5v-6M3 19.5h18"/>']].filter((t) => !(vw && t[0] === 'input'));
   const keep = $('#main') ? $('#main').scrollTop : 0, same = root.dataset.view === view, bookScroll = $('.scroll') && root.dataset.view === 'book' ? $('.scroll').scrollLeft : null;
@@ -1094,6 +1139,8 @@ document.addEventListener('click', (e) => {
   else if (d.invshare) { const v = A.invites.find((x) => x.code === d.invshare); if (v) navigator.share({ title: 'TO-DAへの招待', text: inviteText(v) }).catch(() => { /* 閉じただけ */ }); return; }
   else if (d.teamOpen) { closeSheet(); const m = A.teams.find((x) => x.team.id === d.teamOpen); if (m && m.team.id !== A.team.id) { act(() => openTeam(m)); return; } }
   else if ('menu' in d) { menuSheet(); return; }
+  else if ('ops' in d || 'opsreload' in d) { closeSheet(); openOps(); return; }
+  else if (d.opskey) { A.opsKey = d.opskey; }
   else if ('teams' in d) { teamsSheet(); return; }
   else if ('import' in d) { imp = null; importSheet(); return; }
   else if (d.impsrc) { imp = { src: d.impsrc, list: null, pick: {}, copy: imp ? imp.copy : true }; importSheet(); return; }

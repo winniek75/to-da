@@ -74,3 +74,12 @@ export async function measList(tid) {
 }
 export async function measAdd(tid, rows) { const add = rows.map((r) => Object.assign({ id: id(), team_id: tid, note: '', created_at: new Date().toISOString() }, r)); MS.push(...clone(add)); return clone(add); }
 export async function measDelete(mid) { MS = MS.filter((r) => r.id !== mid); }
+// 運営ダッシュボード：?mock=1&op=1 のときだけ運営として扱う
+export async function isOperator() { return new URLSearchParams(location.search).has('op'); }
+export async function opsDashboard() {
+  if (!new URLSearchParams(location.search).has('op')) throw new Error('運営ダッシュボードは、運営のアカウントだけが見られます。');
+  const now = Date.now(), day = 864e5, mon = new Date(now); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  const weeks = Array.from({ length: 12 }, (_, i) => ({ week: new Date(mon.getTime() - (11 - i) * 7 * day).toISOString().slice(0, 10), users: [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 5, 3][i], teams: [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 1][i], games: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 2][i] }));
+  const tm = (name, d, a, e, v, p, g, m, op) => ({ name, created_at: new Date(now - d * day).toISOString(), operator: !!op, admins: a, editors: e, viewers: v, players: p, games: g, measurements: m, last_activity: new Date(now - Math.max(0, d - 2) * day).toISOString() });
+  return { generated_at: new Date().toISOString(), totals: { users: 11, users_confirmed: 10, users_no_team: 2, active_7d: 6, active_30d: 9, new_users_30d: 11, teams: 4, teams_with_games: 3, new_teams_30d: 4, players: 58, games: 6, games_final: 5, games_30d: 6, admins: 4, editors: 2, viewers: 5 }, weeks, teams: [tm('東小ファイターズ', 1, 1, 0, 0, 12, 0, 0), tm('WISEベースボール 低学年', 9, 1, 1, 2, 14, 1, 8, 1), tm('WISEベースボール 高学年', 10, 1, 1, 3, 18, 4, 24, 1), tm('テスト', 18, 1, 0, 0, 12, 1, 0, 1)] };
+}

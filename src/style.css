@@ -349,3 +349,27 @@ h3.sub{font-size:14px;margin:18px 0 8px}h3.sub small{font-size:11px;color:var(--
 .invnote small{display:block;margin-top:4px;font:700 13px var(--num);letter-spacing:.08em}
 .invqr{width:min(220px,70%);margin:6px auto 0;background:#fff;padding:6px;border-radius:6px}
 .invqr svg{display:block;width:100%;height:auto}
+
+/* 運営ダッシュボード */
+.ops{max-width:640px;margin:0 auto;padding:14px 16px 40px}
+.opsh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.opsh h2{flex:1;margin:0;font-size:17px;text-align:center}
+.opsh .lnk{margin:0;padding:6px 0;width:auto}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:10px 12px}
+.tile small{display:block;font-size:11px;font-weight:700;color:var(--mute)}
+.tile b{display:block;font:800 30px/1.1 var(--num);font-variant-numeric:tabular-nums;margin-top:4px}
+.tile span{display:block;font-size:11px;color:var(--mute);margin-top:2px}
+@media (min-width:560px){.tiles{grid-template-columns:repeat(4,1fr)}}
+.opst th{text-align:left;font-weight:500}.opst td{text-align:right;font-variant-numeric:tabular-nums}
+.opst th,.opst td{padding:6px 2px;border-bottom:1px solid var(--soft)}
+.opsseg{margin-bottom:8px;display:inline-flex}
+.opsbars{display:flex;align-items:flex-end;gap:2px;height:150px;padding-top:16px;border-bottom:1px solid var(--line)}
+.ob{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative;min-width:0}
+.ob span{display:block;width:70%;max-width:22px;background:var(--grass);border-radius:4px 4px 0 0;min-height:0}
+.ob i{font-style:normal;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;margin-bottom:2px}
+.ob small{position:absolute;bottom:-18px;font-size:9px;color:var(--mute);white-space:nowrap}
+.ob:nth-child(odd) small{visibility:hidden}
+.opsdt{margin-top:28px;font-size:13px}.opsdt summary{cursor:pointer;color:var(--mute);font-size:12px}
+.opstm b em{font-style:normal;font-size:10px;font-weight:700;color:var(--mute);border:1px solid var(--line);border-radius:2px;padding:0 4px;margin-left:4px;vertical-align:2px}
+.opstm small+small{margin-top:2px}
