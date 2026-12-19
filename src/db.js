@@ -36,8 +36,9 @@ async function q(p) { const { data, error } = await p; if (error) fail(error); r
 export async function init() { const { data } = await sb.auth.getSession(); return data.session ? data.session.user : null; }
 export function onAuth(cb) { sb.auth.onAuthStateChange((ev, session) => cb(ev, session ? session.user : null)); }
 export async function signIn(email, password) { const { data, error } = await sb.auth.signInWithPassword({ email, password }); if (error) fail(error); return data.user; }
-export async function signUp(email, password) {
-  const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
+// redirect：招待リンクから登録したときは、確認メールのリンクも招待リンク（?join=コード）に戻す
+export async function signUp(email, password, redirect) {
+  const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: redirect || location.origin } });
   if (error) fail(error);
   // 確認メールが必要な設定では session が空で返る。登録済みアドレスの場合は identities が空になる
   if (data.user && data.user.identities && data.user.identities.length === 0) fail({ message: 'User already registered' });
@@ -63,7 +64,7 @@ export async function myTeams(uid) {
 }
 export async function createTeam(name) { return q(sb.from('teams').insert({ name }).select().single()); }
 export async function joinTeam(code, displayName) {
-  const { data, error } = await sb.from('memberships').insert({ invite_code: code.trim(), display_name: displayName || '' }).select('team_id').single();
+  const { data, error } = await sb.from('memberships').insert({ invite_code: code.trim().toUpperCase(), display_name: displayName || '' }).select('team_id').single();
   if (error) { if (/duplicate key/i.test(error.message)) return null; fail(error); }
   return data.team_id;
 }
