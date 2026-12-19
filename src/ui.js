@@ -11,8 +11,11 @@ const normCode = (s) => String(s || '').replace(/[\s\-ー－]/g, '').toUpperCase
 const inviteUrl = (code) => location.origin + '/?join=' + encodeURIComponent(code);
 let INV = '';
 try { INV = localStorage.getItem('toda:invite') || ''; } catch (_) { /* 無視 */ }
-const INV_FROM_URL = normCode(new URLSearchParams(location.search).get('join'));
-if (/^[A-Z0-9]{6,20}$/.test(INV_FROM_URL)) INV = INV_FROM_URL;
+// 印刷物のQRなどコードの入っていない招待リンク（?join だけ）は '-'：参加の画面は出し、コードは本人が入れる
+const SP = new URLSearchParams(location.search), JOIN_RAW = normCode(SP.get('join'));
+const INV_FROM_URL = SP.has('join') ? (/^[A-Z0-9]{6,20}$/.test(JOIN_RAW) ? JOIN_RAW : '-') : '';
+if (INV_FROM_URL && !(INV_FROM_URL === '-' && INV)) INV = INV_FROM_URL;
+const invCode = () => (INV === '-' ? '' : INV);
 function setInv(c) { INV = c || ''; try { if (INV) localStorage.setItem('toda:invite', INV); else localStorage.removeItem('toda:invite'); } catch (_) { /* 無視 */ } }
 setInv(INV);
 
@@ -228,7 +231,7 @@ function vAuth() {
       '<button class="btn" type="submit"' + dis + '>新しいパスワードを保存</button>' + msg +
       '<button type="button" class="lnk" data-authmode="in">ログインにもどる</button></form></div>';
   }
-  const inv = INV ? '<div class="msg ok invnote"><b>チームに招待されています</b>' + (up ? 'アカウントを作ってログインすると、' : 'ログインすると、') + 'そのまま参加できます。招待コードは自動で入ります。<small>招待コード：' + esc(INV) + '</small></div>' : '';
+  const inv = INV ? '<div class="msg ok invnote"><b>チームに招待されています</b>' + (up ? 'アカウントを作ってログインすると、' : 'ログインすると、') + 'そのまま参加できます。' + (invCode() ? '招待コードは自動で入ります。<small>招待コード：' + esc(INV) + '</small>' : '次の画面で、受け取った招待コードを入れてください。') + '</div>' : '';
   return head + (inv || '<p>オーダーボード、スコアブック、成績、保護者への共有をひとつに。</p>') +
     '<label class="fld2">メールアドレス<input type="email" id="f-email" autocomplete="email" required></label>' +
     '<label class="fld2">パスワード' + (up ? '（6文字以上）' : '') + '<input type="password" id="f-pw" autocomplete="' + (up ? 'new-password' : 'current-password') + '" minlength="6" required></label>' +
@@ -239,7 +242,7 @@ function vAuth() {
 }
 function vOnboard() {
   const dis = A.busy ? ' disabled' : '', top = ' style="border:0;margin-top:22px;padding-top:0"';
-  const join = (first) => '<form data-form="join"><div class="or"' + (first ? top : '') + '>招待コードで参加する</div><label class="fld2">招待コード<input id="f-code" autocapitalize="characters" autocomplete="off" required value="' + esc(INV) + '"></label><label class="fld2">表示名<input id="f-dn" maxlength="40" placeholder="例：関（保護者）"></label><button class="btn' + (first ? '' : ' ghost') + '" type="submit"' + dis + '>参加する</button></form>';
+  const join = (first) => '<form data-form="join"><div class="or"' + (first ? top : '') + '>招待コードで参加する</div><label class="fld2">招待コード<input id="f-code" autocapitalize="characters" autocomplete="off" required value="' + esc(invCode()) + '"></label><label class="fld2">表示名<input id="f-dn" maxlength="40" placeholder="例：関（保護者）"></label><button class="btn' + (first ? '' : ' ghost') + '" type="submit"' + dis + '>参加する</button></form>';
   const create = (A.made || 0) >= db.TEAM_MAX
     ? '<div class="or"' + top + '>新しいチームを作る</div><p class="hint" style="margin:0">1つのアカウントで作れるチームは' + db.TEAM_MAX + 'つまでです（作成済み：' + A.made + 'つ）。3つ目からは、別のアカウントで作ってください。招待コードでの参加は、いくつでもできます。</p>'
     : '<form data-form="newteam"><div class="or"' + top + '>新しいチームを作る</div><label class="fld2">チーム名<input id="f-team" maxlength="60" required placeholder="例：〇〇ファルコンズ"></label>' +
@@ -248,7 +251,7 @@ function vOnboard() {
   const foot = A.team ? '<button class="lnk" data-backapp>もどる</button>' : '<button class="lnk" data-logout>ログアウト</button>';
   const box = (sub, body) => '<div class="center"><div class="box"><h1>TO-DA<small>' + sub + '</small></h1>' + body + '</div></div>';
   // 招待リンク・QRから来た人：参加だけ（チームを作る欄は出さない）
-  if (INV) return box('チームに参加する', '<p>招待されたチームに参加します。表示名（例：関（保護者））を入れて「参加する」を押してください。</p>' + join(true) + msg + (A.teams.length ? '<button class="lnk" data-invskip>参加しないで、もどる</button>' : foot));
+  if (INV) return box('チームに参加する', '<p>招待されたチームに参加します。' + (invCode() ? '' : '受け取った招待コードと、') + '表示名（例：関（保護者））を入れて「参加する」を押してください。</p>' + join(true) + msg + (A.teams.length ? '<button class="lnk" data-invskip>参加しないで、もどる</button>' : foot + '<p class="hint" style="text-align:center">招待されていない方（自分でチームを作る指導者の方）は<button class="lnk" style="display:inline;margin:0;padding:0" data-invskip>こちら</button></p>'));
   // 見るだけで参加しているアカウント（保護者など）：参加を先に。チームを作るのは指導者向けの小さなリンクから
   if (viewerOnly() && !A.showCreate) return box('チームに参加する', join(true) + '<button class="lnk" data-showcreate>指導者の方：自分のチームを作る</button>' + msg + foot);
   return box('チームをえらぶ', create + join(false) + msg + foot);
@@ -1355,7 +1358,7 @@ document.addEventListener('submit', (e) => {
     const email = $('#f-email').value.trim(), pw = $('#f-pw').value; A.msg = '';
     act(async () => {
       try {
-        if (A.authMode === 'up') { const r = await db.signUp(email, pw, INV ? inviteUrl(INV) : ''); if (r.needConfirm) { A.msg = '確認メールを送りました。メール内のリンクを開いてから、ログインしてください。'; A.msgOk = true; A.authMode = 'in'; return; } A.user = r.user; }
+        if (A.authMode === 'up') { const r = await db.signUp(email, pw, INV ? (invCode() ? inviteUrl(INV) : location.origin + '/?join') : ''); if (r.needConfirm) { A.msg = '確認メールを送りました。メール内のリンクを開いてから、ログインしてください。'; A.msgOk = true; A.authMode = 'in'; return; } A.user = r.user; }
         else A.user = await db.signIn(email, pw);
         await enter();
       } catch (er) { A.msg = er.message; A.msgOk = false; }
