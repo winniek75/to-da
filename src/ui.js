@@ -2,9 +2,22 @@
 import * as E from './engine.js';
 import { POS, POSL, BT, CODE, WHY, PIT, HITN } from './engine.js';
 import * as M from './measure.js';
+import qrcode from 'qrcode-generator';
+
+/* ---------- 招待リンク（?join=コード） ----------
+   招待リンクやQRから開かれたら、登録・ログインのあとは「招待コードで参加する」だけを出し、コードも入れておく。
+   確認メールのリンクで別のタブが開いても続くよう、コードは端末にも覚えておく（参加したら消す） */
+const normCode = (s) => String(s || '').replace(/[\s\-ー－]/g, '').toUpperCase();
+const inviteUrl = (code) => location.origin + '/?join=' + encodeURIComponent(code);
+let INV = '';
+try { INV = localStorage.getItem('toda:invite') || ''; } catch (_) { /* 無視 */ }
+const INV_FROM_URL = normCode(new URLSearchParams(location.search).get('join'));
+if (/^[A-Z0-9]{6,20}$/.test(INV_FROM_URL)) INV = INV_FROM_URL;
+function setInv(c) { INV = c || ''; try { if (INV) localStorage.setItem('toda:invite', INV); else localStorage.removeItem('toda:invite'); } catch (_) { /* 無視 */ } }
+setInv(INV);
 
 let db;
-const A = { screen: 'loading', user: null, teams: [], team: null, role: 'viewer', me: null, preview: false, members: [], invites: [], games: [], lines: [], states: {}, live: null, saving: 'ok', authMode: 'in', msg: '', msgOk: false, busy: false };
+const A = { screen: 'loading', user: null, teams: [], team: null, role: 'viewer', me: null, preview: false, members: [], invites: [], games: [], lines: [], states: {}, live: null, saving: 'ok', authMode: INV_FROM_URL ? 'up' : 'in', msg: '', msgOk: false, busy: false };
 let qa = null; // Q&A の学習記録（成績 → ルール学習）。null=未読み込み
 let XL = []; // ほかのチームにいる同じ選手（複数チーム）
 let imp = null; // ほかのチームから選手を写すシートの状態
@@ -129,6 +142,8 @@ export async function start(backend) {
     else if (ev === 'PASSWORD_RECOVERY' && A.authMode !== 'recover') { A.user = user; A.authMode = 'recover'; A.msg = ''; A.screen = 'auth'; render(); }
   });
   try { A.user = await db.init(); } catch (_) { A.user = null; }
+  // 招待リンクの ?join= は覚えたので、アドレスからは消す（ログイン情報の #… は残す）
+  if (INV_FROM_URL && !/error_code=/.test(location.search)) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (_) { /* 無視 */ } }
   // 再設定メールのリンクから開かれたときは、まず新しいパスワードを決めてもらう
   if (db.isRecovery()) { A.authMode = 'recover'; A.msg = ''; A.screen = 'auth'; render(); return; }
   if (!A.user) {
@@ -142,7 +157,7 @@ async function enter(teamId) {
   try {
     A.teams = await db.myTeams(A.user.id);
     try { A.made = await db.myTeamCount(A.user.id); } catch (_) { A.made = 0; } // 自分が作ったチームの数（上限の案内用）
-    if (!A.teams.length) { A.screen = 'onboard'; render(); return; }
+    if (INV || !A.teams.length) { A.screen = 'onboard'; A.showCreate = false; render(); return; } // 招待リンクから来た人は、参加の画面だけ
     let saved = null; try { saved = localStorage.getItem('toda:team'); } catch (_) { /* 無視 */ }
     const pick = A.teams.find((t) => t.team.id === (teamId || saved)) || A.teams[0];
     await openTeam(pick);
@@ -213,7 +228,8 @@ function vAuth() {
       '<button class="btn" type="submit"' + dis + '>新しいパスワードを保存</button>' + msg +
       '<button type="button" class="lnk" data-authmode="in">ログインにもどる</button></form></div>';
   }
-  return head + '<p>オーダーボード、スコアブック、成績、保護者への共有をひとつに。</p>' +
+  const inv = INV ? '<div class="msg ok invnote"><b>チームに招待されています</b>' + (up ? 'アカウントを作ってログインすると、' : 'ログインすると、') + 'そのまま参加できます。招待コードは自動で入ります。<small>招待コード：' + esc(INV) + '</small></div>' : '';
+  return head + (inv || '<p>オーダーボード、スコアブック、成績、保護者への共有をひとつに。</p>') +
     '<label class="fld2">メールアドレス<input type="email" id="f-email" autocomplete="email" required></label>' +
     '<label class="fld2">パスワード' + (up ? '（6文字以上）' : '') + '<input type="password" id="f-pw" autocomplete="' + (up ? 'new-password' : 'current-password') + '" minlength="6" required></label>' +
     '<button class="btn" type="submit"' + dis + '>' + (up ? 'アカウントを作る' : 'ログイン') + '</button>' + msg +
@@ -222,14 +238,23 @@ function vAuth() {
     '<p class="legal">' + (up ? 'アカウントを作ると、' + TERMS_A + 'と' + PRIVACY_A + 'に同意したことになります。' : TERMS_A + '・' + PRIVACY_A) + '</p></form></div>';
 }
 function vOnboard() {
-  return '<div class="center"><div class="box"><h1>TO-DA<small>チームをえらぶ</small></h1>' +
-    ((A.made || 0) >= db.TEAM_MAX
-      ? '<div class="or" style="border:0;margin-top:22px;padding-top:0">新しいチームを作る</div><p class="hint" style="margin:0">1つのアカウントで作れるチームは' + db.TEAM_MAX + 'つまでです（作成済み：' + A.made + 'つ）。3つ目からは、別のアカウントで作ってください。招待コードでの参加は、いくつでもできます。</p>'
-      : '<form data-form="newteam"><div class="or" style="border:0;margin-top:22px;padding-top:0">新しいチームを作る</div><label class="fld2">チーム名<input id="f-team" maxlength="60" required placeholder="例：〇〇ファルコンズ"></label>' +
-    '<label class="chk"><input type="checkbox" id="f-sample">サンプル選手12人を入れて試す（あとで消せます）</label><button class="btn" type="submit"' + (A.busy ? ' disabled' : '') + '>チームを作る</button><p class="hint">1つのアカウントで作れるチームは' + db.TEAM_MAX + 'つまでです（高学年・低学年など）。</p></form>') +
-    '<form data-form="join"><div class="or">招待コードで参加する</div><label class="fld2">招待コード<input id="f-code" autocapitalize="characters" required></label><label class="fld2">表示名<input id="f-dn" maxlength="40" placeholder="例：関（保護者）"></label><button class="btn ghost" type="submit"' + (A.busy ? ' disabled' : '') + '>参加する</button></form>' +
-    (A.msg ? '<div class="msg">' + esc(A.msg) + '</div>' : '') + (A.team ? '<button class="lnk" data-backapp>もどる</button>' : '<button class="lnk" data-logout>ログアウト</button>') + '</div></div>';
+  const dis = A.busy ? ' disabled' : '', top = ' style="border:0;margin-top:22px;padding-top:0"';
+  const join = (first) => '<form data-form="join"><div class="or"' + (first ? top : '') + '>招待コードで参加する</div><label class="fld2">招待コード<input id="f-code" autocapitalize="characters" autocomplete="off" required value="' + esc(INV) + '"></label><label class="fld2">表示名<input id="f-dn" maxlength="40" placeholder="例：関（保護者）"></label><button class="btn' + (first ? '' : ' ghost') + '" type="submit"' + dis + '>参加する</button></form>';
+  const create = (A.made || 0) >= db.TEAM_MAX
+    ? '<div class="or"' + top + '>新しいチームを作る</div><p class="hint" style="margin:0">1つのアカウントで作れるチームは' + db.TEAM_MAX + 'つまでです（作成済み：' + A.made + 'つ）。3つ目からは、別のアカウントで作ってください。招待コードでの参加は、いくつでもできます。</p>'
+    : '<form data-form="newteam"><div class="or"' + top + '>新しいチームを作る</div><label class="fld2">チーム名<input id="f-team" maxlength="60" required placeholder="例：〇〇ファルコンズ"></label>' +
+    '<label class="chk"><input type="checkbox" id="f-sample">サンプル選手12人を入れて試す（あとで消せます）</label><button class="btn" type="submit"' + dis + '>チームを作る</button><p class="hint">1つのアカウントで作れるチームは' + db.TEAM_MAX + 'つまでです（高学年・低学年など）。</p></form>';
+  const msg = A.msg ? '<div class="msg">' + esc(A.msg) + '</div>' : '';
+  const foot = A.team ? '<button class="lnk" data-backapp>もどる</button>' : '<button class="lnk" data-logout>ログアウト</button>';
+  const box = (sub, body) => '<div class="center"><div class="box"><h1>TO-DA<small>' + sub + '</small></h1>' + body + '</div></div>';
+  // 招待リンク・QRから来た人：参加だけ（チームを作る欄は出さない）
+  if (INV) return box('チームに参加する', '<p>招待されたチームに参加します。表示名（例：関（保護者））を入れて「参加する」を押してください。</p>' + join(true) + msg + (A.teams.length ? '<button class="lnk" data-invskip>参加しないで、もどる</button>' : foot));
+  // 見るだけで参加しているアカウント（保護者など）：参加を先に。チームを作るのは指導者向けの小さなリンクから
+  if (viewerOnly() && !A.showCreate) return box('チームに参加する', join(true) + '<button class="lnk" data-showcreate>指導者の方：自分のチームを作る</button>' + msg + foot);
+  return box('チームをえらぶ', create + join(false) + msg + foot);
 }
+// 自分ではチームを作っておらず、どのチームにも「閲覧」で入っているアカウント
+const viewerOnly = () => A.teams.length > 0 && !A.made && A.teams.every((m) => m.role === 'viewer');
 
 /* ---------- スコアボード ---------- */
 function scoreboard(g, names, fin) {
@@ -782,15 +807,28 @@ function shareSheet() {
       '<span class="rolebtn ' + (m.role !== 'viewer' ? 'ed' : '') + '" style="flex:none">' + ROLE_L[m.role] + '</span>' + (admin ? '<button class="rolebtn" data-member="' + m.user_id + '">変更</button>' : '') + '</div>';
   });
   h += '<div class="sl">招待コード（30日間有効・何人でも使えます）</div>';
-  A.invites.forEach((v) => { const pl = E.byId(v.player_id); h += '<div class="trow"><span><span class="code">' + esc(v.code) + '</span><small>' + ROLE_L[v.role] + 'として参加' + (pl ? '・' + esc(pl.name) + ' さんにひも付け' : '') + '</small></span><button class="rolebtn" data-copy="' + esc(v.code) + '">コピー</button><button class="rolebtn" data-invdel="' + esc(v.code) + '">削除</button></div>'; });
+  A.invites.forEach((v) => { const pl = E.byId(v.player_id); h += '<div class="trow"><span><span class="code">' + esc(v.code) + '</span><small>' + ROLE_L[v.role] + 'として参加' + (pl ? '・' + esc(pl.name) + ' さんにひも付け' : '') + '</small></span><button class="rolebtn ed" data-invite="' + esc(v.code) + '">送る</button><button class="rolebtn" data-invdel="' + esc(v.code) + '">削除</button></div>'; });
   if (!form || form.kind !== 'invite') form = { kind: 'invite', role: 'viewer', pid: '' };
   h += '<div class="row2"><label class="fld2">役割<select data-f="role">' + (admin ? [['viewer', '閲覧'], ['editor', '編集']] : [['viewer', '閲覧']]).map((x) => '<option value="' + x[0] + '"' + (form.role === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label><label class="fld2">ひも付ける選手（保護者用）<select data-f="pid"><option value="">なし</option>' + E.PLAYERS.map((p) => '<option value="' + p.id + '"' + (form.pid === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></label></div><button class="btn ghost" data-newinvite>招待コードを作る</button>' +
-    '<p class="hint">相手にコードを伝え、アプリでアカウントを作ったあと「招待コードで参加する」に入力してもらいます。個人成績を「本人の分だけ」にする場合は、選手をひも付けたコードを家庭ごとに作ってください。</p>';
+    '<p class="hint">「送る」から、招待リンクをLINEなどで送るか、QRを読み取ってもらいます。リンクから登録した人には「招待コードで参加する」だけが出て、コードも自動で入ります（チームを作る画面は出ません）。紙で渡すときは、コードを伝えて「招待コードで参加する」に入力してもらいます。個人成績を「本人の分だけ」にする場合は、選手をひも付けたコードを家庭ごとに作ってください。</p>';
   h += '<div class="sl">閲覧アカウントに見せる内容</div>';
   [['live', '試合の速報とスコアブック', '試合中の経過と、過去の試合の記録'], ['photo', '選手の写真', ''], ['skill', 'スキル評価', 'コーチがつけた5段階評価'], ['memo', 'コーチメモ', '指導用のメモ']].forEach((x) => { h += '<div class="trow"><span>' + x[1] + (x[2] ? '<small>' + x[2] + '</small>' : '') + '</span><button class="sw" role="switch" aria-checked="' + !!PERM()[x[0]] + '" data-perm="' + x[0] + '" aria-label="' + x[1] + '"></button></div>'; });
   h += '<div class="trow" style="display:block"><span>個人成績</span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pstats="' + x[0] + '" aria-pressed="' + (PERM().stats === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
     '<div class="trow" style="display:block"><span>測定記録<small>50m走・遠投など。「全員分」にすると、種目別トップ3とチーム平均も見えます</small></span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pmeas="' + x[0] + '" aria-pressed="' + (measPerm() === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div><p class="hint">同じアカウントで作ったもう1つのチーム（高学年・低学年など）のメンバーも、ここで決めた内容を閲覧できます。</p><p class="hint">右上の「閲覧」に切り替えると、閲覧アカウントからの見え方を確認できます。</p>';
   openSheet(h, 'share');
+}
+// 招待コード1つ分：リンク・QR・案内文
+const inviteText = (v) => '「' + A.team.name + '」のTO-DA（野球スコアアプリ）に招待します。\n下のリンクを開いて、アカウントを作ってください。招待コードは自動で入ります。\n' + inviteUrl(v.code) + '\n（招待コード：' + v.code + '・30日間有効）';
+function inviteSheet(code) {
+  const v = A.invites.find((x) => x.code === code); if (!v) { shareSheet(); return; }
+  const pl = E.byId(v.player_id), url = inviteUrl(v.code);
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  let h = '<h3>招待を送る' + X + '</h3><p class="hint" style="margin-top:0">' + ROLE_L[v.role] + 'として参加' + (pl ? '・' + esc(pl.name) + ' さんにひも付け' : '') + '。30日間有効・何人でも使えます。</p>';
+  h += '<div class="invqr" role="img" aria-label="招待リンクのQRコード">' + qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) + '</div><p class="hint" style="text-align:center;margin-top:6px">その場でスマホのカメラで読み取ってもらえます</p>';
+  if (navigator.share) h += '<button class="btn" data-invshare="' + esc(v.code) + '">LINEなどで招待リンクを送る</button>';
+  h += '<button class="btn' + (navigator.share ? ' ghost' : '') + '" data-copy="' + esc(inviteText(v)) + '">招待の案内文をコピー（リンクつき）</button>';
+  h += '<div class="sl">招待コード</div><span class="code2">' + esc(v.code) + '</span><button class="btn ghost" style="margin-top:8px" data-copy="' + esc(v.code) + '">コードだけコピー</button><p class="hint">リンクから登録した人には「招待コードで参加する」だけが出て、コードも自動で入ります。</p>';
+  openSheet(h + '<button class="btn ghost" data-share>共有設定にもどる</button>', 'invite' + v.code);
 }
 function memberSheet(uid, cf) {
   const m = A.members.find((x) => x.user_id === uid); if (!m) return;
@@ -815,7 +853,7 @@ const qaCard = () => '<a class="qa" href="' + QA_URL + '" target="_blank" rel="n
 function teamsSheet() {
   let h = '<h3>チームの切り替え' + X + '</h3>';
   A.teams.forEach((m) => { h += '<button class="rrow" data-team-open="' + m.team.id + '"><span class="info"><b>' + esc(m.team.name) + '</b><small>' + ROLE_L[m.role] + (m.sibling ? '（同じクラブのチーム）' : '') + (m.team.id === A.team.id ? '・表示中' : '') + '</small></span>' + (m.team.id === A.team.id ? '<span class="fit">表示中</span>' : '') + '</button>'; });
-  h += '<div class="tools"><button data-onboard>チームを作る・参加する</button></div><p class="hint">高学年・低学年などは、チームを分けて作ってください。名簿・試合・成績・保護者の閲覧がチームごとに分かれます。指導者は両方のチームに入れ、同じ選手は「＋ ほかのチームから」で両方に登録できます。</p>';
+  h += '<div class="tools"><button data-onboard>' + (viewerOnly() ? 'ほかのチームに参加する' : 'チームを作る・参加する') + '</button></div><p class="hint">高学年・低学年などは、チームを分けて作ってください。名簿・試合・成績・保護者の閲覧がチームごとに分かれます。指導者は両方のチームに入れ、同じ選手は「＋ ほかのチームから」で両方に登録できます。</p>';
   openSheet(h);
 }
 // ほかのチーム（自分が編集できるチーム）の選手を、このチームにも登録する。進級・掛け持ちに使う
@@ -845,7 +883,7 @@ function importSheet() {
 function menuSheet() {
   let h = '<h3>メニュー' + X + '</h3><div class="sl">チーム</div>';
   A.teams.forEach((m) => { h += '<button class="rrow" data-team-open="' + m.team.id + '"><span class="info"><b>' + esc(m.team.name) + '</b><small>' + ROLE_L[m.role] + (m.sibling ? '（同じクラブのチーム）' : '') + (m.team.id === A.team.id ? '・表示中' : '') + '</small></span></button>'; });
-  h += '<div class="tools"><button data-onboard>チームを作る・参加する</button></div><p class="hint" style="margin:6px 0 0">高学年・低学年などは、チームを分けて作ると、名簿・試合・成績・保護者の閲覧が混ざりません。同じ選手は「＋ ほかのチームから」で両方に入れられます。</p>';
+  h += '<div class="tools"><button data-onboard>' + (viewerOnly() ? 'ほかのチームに参加する' : 'チームを作る・参加する') + '</button></div><p class="hint" style="margin:6px 0 0">高学年・低学年などは、チームを分けて作ると、名簿・試合・成績・保護者の閲覧が混ざりません。同じ選手は「＋ ほかのチームから」で両方に入れられます。</p>';
   if (A.role === 'admin') { if (!form || form.kind !== 'team') form = { kind: 'team', name: A.team.name }; h += '<div class="sl">チーム名の変更</div><label class="fld2"><input data-f="name" maxlength="60" value="' + esc(form.name) + '"></label><button class="btn ghost" data-renameteam>チーム名を保存</button>'; }
   h += '<div class="sl">あそんで学ぶ</div>' + qaCard();
   h += '<div class="sl">このアプリについて</div><div class="mlinks">' + TERMS_A + PRIVACY_A + '<a href="mailto:' + CONTACT + '">お問い合わせ（' + CONTACT + '）</a></div>';
@@ -1034,7 +1072,7 @@ function render() {
 }
 
 /* ---------- 操作 ---------- */
-const EDIT = ['qa', 'qaissue', 'qarevoke', 'pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2', 'fixpa', 'savepa', 'editgame', 'savemeta', 'import', 'impsrc', 'imppick', 'impcopy', 'impgo', 'dh', 'enddh', 'tbsheet', 'tbset', 'tbgo', 'tbend', 'era', 'ersheet', 'erset', 'pmeas', 'msbulk', 'msbev', 'msbulksave', 'msadd', 'msfev', 'mssave1', 'msdel', 'msdel2'];
+const EDIT = ['qa', 'qaissue', 'qarevoke', 'pitch', 'play', 'now', 'bt', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'invite', 'invshare', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2', 'fixpa', 'savepa', 'editgame', 'savemeta', 'import', 'impsrc', 'imppick', 'impcopy', 'impgo', 'dh', 'enddh', 'tbsheet', 'tbset', 'tbgo', 'tbend', 'era', 'ersheet', 'erset', 'pmeas', 'msbulk', 'msbev', 'msbulksave', 'msadd', 'msfev', 'mssave1', 'msdel', 'msdel2'];
 document.addEventListener('click', (e) => {
   if (e.target.id === 'sheet') { closeSheet(); return; }
   const t = e.target.closest('button'); if (!t || t.disabled) return; const d = t.dataset, g = E.G;
@@ -1046,7 +1084,11 @@ document.addEventListener('click', (e) => {
   }
   else if ('logout' in d) { closeSheet(); db.signOut().then(() => { A.user = null; A.team = null; A.screen = 'auth'; A.msg = ''; E.setG(null); render(); }); return; }
   else if ('backapp' in d) { A.screen = 'app'; A.msg = ''; }
-  else if ('onboard' in d) { closeSheet(); A.screen = 'onboard'; A.msg = ''; }
+  else if ('onboard' in d) { closeSheet(); A.screen = 'onboard'; A.msg = ''; A.showCreate = false; }
+  else if ('showcreate' in d) { A.showCreate = true; A.msg = ''; }
+  else if ('invskip' in d) { setInv(''); A.msg = ''; act(() => enter()); return; }
+  else if (d.invite) { inviteSheet(d.invite); return; }
+  else if (d.invshare) { const v = A.invites.find((x) => x.code === d.invshare); if (v) navigator.share({ title: 'TO-DAへの招待', text: inviteText(v) }).catch(() => { /* 閉じただけ */ }); return; }
   else if (d.teamOpen) { closeSheet(); const m = A.teams.find((x) => x.team.id === d.teamOpen); if (m && m.team.id !== A.team.id) { act(() => openTeam(m)); return; } }
   else if ('menu' in d) { menuSheet(); return; }
   else if ('teams' in d) { teamsSheet(); return; }
@@ -1275,7 +1317,7 @@ document.addEventListener('click', (e) => {
   else if (d.perm) { const p = Object.assign({}, PERM()); p[d.perm] = !p[d.perm]; A.team.perm = p; shareSheet(); db.updateTeam(A.team.id, { perm: p }).catch((er) => toast(er.message)); return; }
   else if (d.pmeas) { const p = Object.assign({}, PERM(), { meas: d.pmeas }); A.team.perm = p; shareSheet(); db.updateTeam(A.team.id, { perm: p }).catch((er) => toast(er.message)); return; }
   else if (d.pstats) { const p = Object.assign({}, PERM(), { stats: d.pstats }); A.team.perm = p; shareSheet(); db.updateTeam(A.team.id, { perm: p }).catch((er) => toast(er.message)); return; }
-  else if ('newinvite' in d) { const f = form; act(async () => { const v = await db.createInvite(A.team.id, { role: f.role, player_id: f.pid || null }); A.invites.push(v); shareSheet(); }, '招待コードを作りました'); return; }
+  else if ('newinvite' in d) { const f = form; act(async () => { const v = await db.createInvite(A.team.id, { role: f.role, player_id: f.pid || null }); A.invites.push(v); inviteSheet(v.code); }, '招待コードを作りました'); return; }
   else if (d.invdel) { const c = d.invdel; act(async () => { await db.deleteInvite(c); A.invites = A.invites.filter((x) => x.code !== c); shareSheet(); }); return; }
   else if (d.member) { memberSheet(d.member, d.cf); return; }
   else if (d.mset) {
@@ -1313,7 +1355,7 @@ document.addEventListener('submit', (e) => {
     const email = $('#f-email').value.trim(), pw = $('#f-pw').value; A.msg = '';
     act(async () => {
       try {
-        if (A.authMode === 'up') { const r = await db.signUp(email, pw); if (r.needConfirm) { A.msg = '確認メールを送りました。メール内のリンクを開いてから、ログインしてください。'; A.msgOk = true; A.authMode = 'in'; return; } A.user = r.user; }
+        if (A.authMode === 'up') { const r = await db.signUp(email, pw, INV ? inviteUrl(INV) : ''); if (r.needConfirm) { A.msg = '確認メールを送りました。メール内のリンクを開いてから、ログインしてください。'; A.msgOk = true; A.authMode = 'in'; return; } A.user = r.user; }
         else A.user = await db.signIn(email, pw);
         await enter();
       } catch (er) { A.msg = er.message; A.msgOk = false; }
@@ -1328,8 +1370,8 @@ document.addEventListener('submit', (e) => {
       } catch (er) { A.msg = er.message; }
     });
   } else if (kind === 'join') {
-    const code = $('#f-code').value, dn = $('#f-dn').value.trim(); A.msg = '';
-    act(async () => { try { const id = await db.joinTeam(code, dn); await enter(id); } catch (er) { A.msg = er.message; } });
+    const code = normCode($('#f-code').value), dn = $('#f-dn').value.trim(); A.msg = '';
+    act(async () => { try { const id = await db.joinTeam(code, dn); setInv(''); await enter(id); } catch (er) { A.msg = er.message; } });
   }
 });
 document.addEventListener('input', (e) => {
