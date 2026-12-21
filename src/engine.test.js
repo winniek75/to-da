@@ -407,3 +407,21 @@ test('試合前：打順はそのままで守備位置だけ入れ替える', ()
   const pt = E.LINEUP[9].pid, dh = E.LINEUP[d].pid; assert.equal(E.swapSeat(d, 1), true);
   assert.deepEqual([E.LINEUP[9].pid, E.LINEUP[d].pid, E.LINEUP[d].pos], [dh, pt, 10]);
 });
+
+test('試合中：守備位置をまとめて変えると、選手ごとに最後の位置だけ記録する', () => {
+  roster(); E.newGame({ first: 1 }); // 1番=投 3番=一 5番=三 9番=右
+  const pos = E.LINEUP.slice(0, 9).map((x) => x.pos); pos[0] = 3; pos[2] = 5; pos[4] = 9; pos[8] = 1;
+  assert.equal(E.setSeats(1, pos, [0, 2, 4, 8]), true);
+  assert.deepEqual(E.LINEUP.slice(0, 9).map((x) => x.pos), [3, 2, 5, 4, 9, 6, 7, 8, 1]);
+  assert.deepEqual(E.G.subs.map((e) => [e.name, e.from, e.to]), [['選手1', 1, 3], ['選手3', 3, 5], ['選手5', 5, 9], ['選手9', 9, 1]]);
+  assert.equal(E.pitcherName(1), '選手9');
+  assert.equal(E.setSeats(1, pos, []), false); // 変わっていない
+  const bad = pos.slice(); bad[1] = 3; assert.equal(E.setSeats(1, bad, [1]), false); // 同じ位置に2人
+  E.undo(); assert.deepEqual(E.LINEUP.slice(0, 9).map((x) => x.pos), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+});
+test('試合中：代打で出た選手は、同じ位置でも「守備につく」として記録する', () => {
+  roster(); E.setPlayers(E.PLAYERS.concat([{ id: 'p10', no: 10, name: '選手10', pos: [7] }])); E.newGame({ first: 1 });
+  E.subIn(1, 0, { pid: 'p10' }, 'PH'); assert.equal(E.pendRole(E.G, 1, 0), 'PH');
+  const pos = E.LINEUP.slice(0, 9).map((x) => x.pos); assert.equal(E.setSeats(1, pos, [0]), true);
+  assert.equal(E.pendRole(E.G, 1, 0), ''); const e = E.G.subs[E.G.subs.length - 1]; assert.deepEqual([e.name, e.from, e.to], ['選手10', 'PH', 1]);
+});

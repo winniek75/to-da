@@ -313,6 +313,19 @@ export function swapPos(t, i, pos) {
   }
   return true;
 }
+// 試合中に、何人かの守備位置をまとめて変える。pos は打順ごとの新しい守備位置、touched は位置を決め直した打順。
+// 記録には、変わった選手ごとに「元の位置→最後の位置」を1回だけ残す（途中の入れ替えは残さない）。DHが関係する変更はしない
+export function setSeats(t, pos, touched) {
+  if (!G) return false; const L = t === 1 ? LINEUP : G.opl, n = t === 1 ? 9 : L.length; touched = touched || [];
+  if (!L || pos.length < n) return false; const seen = {};
+  for (let k = 0; k < n; k++) { const q = +pos[k]; if (q) { if (!(q >= 1 && q <= 9) || seen[q]) return false; seen[q] = 1; } if (L[k].pos === 10 && q !== 10) return false; }
+  if (dhOn(t) && (seen[1] && !L.slice(0, n).some((x) => x.pos === 1))) return false;
+  const ch = []; for (let k = 0; k < n; k++) if (+pos[k] !== L[k].pos || (touched.indexOf(k) >= 0 && pendRole(G, t, k) && +pos[k])) ch.push(k);
+  if (!ch.length) return false; save(true);
+  const nm = (k) => (t === 1 ? (byId(L[k].pid) || {}).name || '（未設定）' : L[k].n || '相手' + (k + 1) + '番');
+  ch.forEach((k) => { const from = pendRole(G, t, k) || L[k].pos; L[k].pos = +pos[k]; setPend(t, k, ''); recordSub({ kind: 'pos', t, name: nm(k), from, to: +pos[k] }); });
+  return true;
+}
 // DHがなくなる守備の変更。i の選手が pos につき、投手も打順に入る
 //  DHが守備につく → 退いた選手の打順に投手が入る／投手とほかの守備が入れ替わる → DHの打順に元の投手が入る
 function moveDH(t, i, pos) {
