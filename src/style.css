@@ -373,3 +373,9 @@ h3.sub{font-size:14px;margin:18px 0 8px}h3.sub small{font-size:11px;color:var(--
 .opsdt{margin-top:28px;font-size:13px}.opsdt summary{cursor:pointer;color:var(--mute);font-size:12px}
 .opstm b em{font-style:normal;font-size:10px;font-weight:700;color:var(--mute);border:1px solid var(--line);border-radius:2px;padding:0 4px;margin-left:4px;vertical-align:2px}
 .opstm small+small{margin-top:2px}
+/* 打順の入れ替え */
+.orow{-webkit-touch-callout:none}
+.orow.drag{transition:none;opacity:.95}
+.orow.tgt{background:#1d46361a;outline:2px dashed var(--field);outline-offset:-2px}
+.orow.sel{background:#cc3a2b14;outline:2px solid var(--red);outline-offset:-2px}
+.orow.sel .grip .n{color:var(--red)}
