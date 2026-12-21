@@ -4,7 +4,7 @@ export const POS = { 1: '投', 2: '捕', 3: '一', 4: '二', 5: '三', 6: '遊',
 export const POSL = { 1: 'ピッチャー', 2: 'キャッチャー', 3: 'ファースト', 4: 'セカンド', 5: 'サード', 6: 'ショート', 7: 'レフト', 8: 'センター', 9: 'ライト', 10: 'DH', 78: '左中間', 89: '右中間' };
 export const seqText = (seq) => seq.map((q) => (q > 9 ? POS[q] : q)).join('-');
 export const BT = { G: ['ゴ', 'ゴロ'], F: ['飛', 'フライ'], L: ['直', 'ライナー'], B: ['バ', 'バント'] };
-export const CODE = { '1B': ['安', 'ヒット'], '2B': ['二', '二塁打'], '3B': ['三', '三塁打'], 'HR': ['本', 'ホームラン'], 'E': ['失', 'エラーで出塁'], 'FC': ['野選', '野選'], 'BB': ['四', 'フォアボール'], 'IBB': ['敬遠', '敬遠'], 'HBP': ['死', 'デッドボール'], 'KWP': ['振逃', '振り逃げ'], 'CI': ['打妨', '打撃妨害'], 'K': ['K', '三振'], 'OUT': ['ア', 'アウト'], 'SAC': ['犠打', '送りバント'], 'SF': ['犠飛', '犠牲フライ'], 'DP': ['併殺', 'ダブルプレー'], 'OTHR': ['他', 'その他（出塁）'], 'OTHO': ['他', 'その他（アウト）'], 'TB': ['TB', 'タイブレークの走者'] };
+export const CODE = { '1B': ['安', 'ヒット'], '2B': ['二', '二塁打'], '3B': ['三', '三塁打'], 'HR': ['本', 'ホームラン'], 'E': ['失', 'エラーで出塁'], 'FC': ['野選', '野選'], 'BB': ['四', 'フォアボール'], 'IBB': ['敬遠', '敬遠'], 'HBP': ['死', 'デッドボール'], 'KWP': ['振逃', '振り逃げ'], 'CI': ['打妨', '打撃妨害'], 'K': ['K', '三振'], 'OUT': ['ア', 'アウト'], 'SAC': ['犠打', '送りバント'], 'SQZ': ['スク', 'スクイズ'], 'SF': ['犠飛', '犠牲フライ'], 'DP': ['併殺', 'ダブルプレー'], 'OTHR': ['他', 'その他（出塁）'], 'OTHO': ['他', 'その他（アウト）'], 'TB': ['TB', 'タイブレークの走者'] };
 export const WHY = { SB: ['盗', '盗塁'], WP: ['暴', '暴投'], PB: ['逸', 'パスボール'], BK: ['ボ', 'ボーク'], ADV: ['', '進塁'], ER: ['失', 'エラー'], E2: ['失', '同じエラー'], CS: ['盗死', '盗塁死'], PO: ['牽', 'けん制死'], RO: ['走死', '走塁死'], FC: ['封', '封殺'], DP: ['併', '併殺'] };
 export const PIT = { B: 'ボール', C: '見逃しストライク', S: '空振り', F: 'ファウル', X: '打った', D: 'デッドボール' };
 export const HITN = { '1B': 1, '2B': 2, '3B': 3, 'HR': 4 };
@@ -48,6 +48,13 @@ export function place(pos, pid) {
   else { s.pos = o.pos; o.pos = pos; }
 }
 
+// 試合前のオーダーで、打順 i の選手の守備位置を pos にする（そこを守っていた選手と入れ替え。打順は変えない）
+// DHを使っていて、打順に入らない投手と入れ替えるときは、人を入れ替える
+export function swapSeat(i, pos) {
+  const s = LINEUP[i], o = LINEUP.find((x) => x.pos === pos); if (!s || !o || s === o) return false;
+  if (s === LINEUP[9] || o === LINEUP[9]) { const p = s.pid; s.pid = o.pid; o.pid = p; } else { o.pos = s.pos; s.pos = pos; }
+  return true;
+}
 export function byId(id) { return PLAYERS.find((p) => p.id === id); }
 export function teamNames(g) { g = g || G; return [(g && g.opp) || '相手チーム', TEAM_NAME]; }
 // 攻撃中のチーム（0=相手, 1=自チーム）。first は表に攻撃するチーム
@@ -143,26 +150,29 @@ export function desc(x) {
   let s;
   if (x.code === 'OUT') s = (x.bt ? BT[x.bt][1] : '') + 'アウト';
   else if (x.code === 'K') s = '三振（' + (x.kk === 'C' ? '見逃し' : '空振り') + '）';
-  else s = CODE[x.code][1] + (x.bt && x.code !== 'SAC' && x.code !== 'SF' ? '・' + BT[x.bt][1] : '');
+  else s = CODE[x.code][1] + (x.bt && !BUNT[x.code] && x.code !== 'SF' ? '・' + BT[x.bt][1] : '') + (BS[x.bs] ? '・打者セーフ（' + BS[x.bs] + '）' : '');
   if (x.seq.length === 1) s += '（' + POSL[x.seq[0]] + '）'; else if (x.seq.length) s += '（' + seqText(x.seq) + '）';
   if (x.note) s += '　※' + x.note;
   return s;
 }
 // 打球のときの走者の動き。map は {塁(0=一塁): 行き先}。行き先は 1〜3=その塁、4=ホームイン、0=アウト
-export const RUNC = { '1B': 1, '2B': 1, '3B': 1, E: 1, OUT: 1, SAC: 1, SF: 1 };
-export function defaultRunners(code) {
+export const RUNC = { '1B': 1, '2B': 1, '3B': 1, E: 1, OUT: 1, SAC: 1, SQZ: 1, SF: 1 };
+// 送りバント・スクイズ。打者走者がセーフになったとき（bs）は 'FC'=野選 'E'=エラー。犠打なので打数には数えない
+export const BUNT = { SAC: 1, SQZ: 1 };
+export const BS = { FC: '野選', E: 'エラー' };
+export function defaultRunners(code, bs) {
   const m = {};
   for (let b = 0; b < 3; b++) {
     if (G.bases[b] == null) continue; let d = b + 1;
     if (HITN[code]) d = Math.min(4, b + 1 + HITN[code]);
-    else if (code === 'E' || (code === 'SAC' && G.outs < 2)) d = Math.min(4, b + 2);
+    else if (code === 'E' || (BUNT[code] && (G.outs < 2 || BS[bs]))) d = Math.min(4, b + 2);
     else if (code === 'SF' && G.outs < 2 && b === 2) d = 4;
     m[b] = d;
   }
   return m;
 }
-export function checkRunners(code, map) {
-  const bb = HITN[code] ? HITN[code] : code === 'E' ? 1 : 0, ahead = [];
+export function checkRunners(code, map, bs) {
+  const bb = HITN[code] ? HITN[code] : code === 'E' || (BUNT[code] && BS[bs]) ? 1 : 0, ahead = [];
   for (let b = 2; b >= 0; b--) {
     if (G.bases[b] == null) continue; const d = map[b] == null ? b + 1 : +map[b];
     if (d !== 0 && d < b + 1) return '走者は元の塁より前には戻れません。';
@@ -174,7 +184,7 @@ export function checkRunners(code, map) {
 }
 function finish(o) {
   const t = batTeam(), i = G.bat[t], who = batter(t, i), lab = innLabel(), code = o.code;
-  const rec = { t, i, pid: who.pid, name: who.name, inn: G.inn, code, pn: pitcherName(1 - t), bt: o.bt || '', seq: o.seq || [], note: o.note || '', pit: G.seq.slice(), kk: o.kk || '', reached: 0, scored: false, rbi: 0, sb: 0, adv: [], outNo: 0, rout: null };
+  const rec = { t, i, pid: who.pid, name: who.name, inn: G.inn, code, pn: pitcherName(1 - t), bt: o.bt || '', seq: o.seq || [], note: o.note || '', pit: G.seq.slice(), kk: o.kk || '', bs: BUNT[code] && BS[o.bs] ? o.bs : '', reached: 0, scored: false, rbi: 0, sb: 0, adv: [], outNo: 0, rout: null };
   // 打者有利のカウントで代わった投手が四球を出したときは、前の投手の責任（2-0, 2-1, 3-0, 3-1, 3-2）
   if (code === 'BB' && G.mid && ({ '2-0': 1, '2-1': 1, '3-0': 1, '3-1': 1, '3-2': 1 })[G.mid.b + '-' + G.mid.s]) rec.pn = G.mid.n;
   const k = G.pa.push(rec) - 1, b0 = G.bases.slice(), o0 = G.outs, nowP = pitcherName(1 - t);
@@ -202,8 +212,9 @@ function finish(o) {
   else if (code === 'E') { G.errs[1 - t]++; if (custom) moveAll(false); else adv(1, false); put(1); }
   else if (code === 'BB' || code === 'IBB' || code === 'HBP' || code === 'CI' || code === 'KWP' || code === 'OTHR') { force(); put(1); }
   else if (code === 'FC') { const fo = o.outs && o.outs.length ? o.outs : defaultDP(); if (fo[0] !== 'B') rOut(fo[0]); force(); put(1); }
-  else if (custom && (code === 'OUT' || code === 'SAC' || code === 'SF')) { if (G.outs < 2) moveAll(true); out1(); }
-  else if (code === 'SAC') { if (G.outs < 2) adv(1, true); out1(); }
+  else if (rec.bs) { if (rec.bs === 'E') G.errs[1 - t]++; if (custom) moveAll(true); else adv(1, true); put(1); } // バントで打者もセーフ
+  else if (custom && (code === 'OUT' || BUNT[code] || code === 'SF')) { if (G.outs < 2) moveAll(true); out1(); }
+  else if (BUNT[code]) { if (G.outs < 2) adv(1, true); out1(); }
   else if (code === 'SF') { if (G.outs < 2 && G.bases[2] != null) { const r3 = G.bases[2]; G.bases[2] = null; run(r3, true); } out1(); }
   else if (code === 'DP') { const os = o.outs && o.outs.length ? o.outs : defaultDP(); let bo = false; os.forEach((x) => { if (x === 'B') bo = true; else rOut(x); }); if (bo) out1(); else { force(); put(1); } }
   else out1();
@@ -406,7 +417,7 @@ function simHalf(g, evs) {
       return;
     }
     const x = g.pa[e.k], c = x.code, n = HITN[c] || 0, b = { v: n || 1, a: x.outNo ? 0 : n || 1 }; R[e.k] = b;
-    if (c === 'E') { dirty = true; b.un = UNR.E; b.vo = {}; Object.keys(eo).forEach((p) => { b.vo[p] = 1; }); outAll(); } // 取れていたはずのアウト
+    if (c === 'E' || x.bs === 'E') { dirty = true; b.un = UNR.E; b.vo = {}; Object.keys(eo).forEach((p) => { b.vo[p] = 1; }); outAll(); } // 取れていたはずのアウト
     if (c === 'CI') { dirty = true; b.un = UNR.CI; } if (c === 'KWP' || c === 'OTHR') odd = true;
     const gh = ghosts().filter((r) => +r !== e.k); // すでに生還したが、失策などがなければまだ塁にいた走者
     e.mv.forEach((m) => {
@@ -433,11 +444,11 @@ function simHalf(g, evs) {
 }
 // 起きた順の記録がない古い試合：出塁のしかたと、取れていたはずのアウト数だけで見積もる
 function roughHalf(g, ks) {
-  const out = {}; let eo = 0; const dirty = ks.some((k) => UNR[g.pa[k].code] || g.pa[k].adv.some((a) => a.why === 'PB'));
+  const out = {}; let eo = 0; const dirty = ks.some((k) => UNR[g.pa[k].code] || g.pa[k].bs === 'E' || g.pa[k].adv.some((a) => a.why === 'PB'));
   ks.forEach((k) => {
-    const x = g.pa[k], pb = x.adv.some((a) => a.why === 'PB'), why = UNR[x.code] || (eo >= 3 ? 'エラーがなければ3アウトのあと' : pb ? 'パスボールで進んだため' : '');
+    const x = g.pa[k], pb = x.adv.some((a) => a.why === 'PB'), why = UNR[x.code] || (x.bs === 'E' ? UNR.E : '') || (eo >= 3 ? 'エラーがなければ3アウトのあと' : pb ? 'パスボールで進んだため' : '');
     out[k] = { e: why ? 0 : 1, why, chk: dirty || x.code === 'KWP' || x.code === 'OTHR' };
-    if (x.outNo || x.code === 'E') eo++; if (x.rout && x.code !== 'E') eo++;
+    if (x.outNo || x.code === 'E' || x.bs === 'E') eo++; if (x.rout && x.code !== 'E') eo++;
   });
   return out;
 }
@@ -454,7 +465,7 @@ export function line(pid, g) {
     if (x.pid !== pid) return;
     if (x.code === 'TB') { r.sb += x.pr ? x.pr.sb0 : x.sb; if (x.scored && !x.pr) r.run++; return; } // 打席には数えない
     r.pa++;
-    if (!{ BB: 1, IBB: 1, HBP: 1, SAC: 1, SF: 1, CI: 1 }[x.code]) r.ab++;
+    if (!{ BB: 1, IBB: 1, HBP: 1, SAC: 1, SQZ: 1, SF: 1, CI: 1 }[x.code]) r.ab++;
     if (HITN[x.code]) r.h++;
     if ({ BB: 1, IBB: 1, HBP: 1 }[x.code]) r.bb++;
     if (x.code === 'K' || x.code === 'KWP') r.k++;
@@ -489,7 +500,7 @@ export function sameNo(players, no, exceptId) { const s = String(no); return pla
 // 打席の記録から、安打数・失策数・回ごとの得点を数え直す（得点はその打席の走者がホームインした回に入る）
 export function recount(g) {
   g.hits = [0, 0]; g.errs = [0, 0]; const runs = [{}, {}];
-  g.pa.forEach((x) => { if (HITN[x.code]) g.hits[x.t]++; if (x.code === 'E') g.errs[1 - x.t]++; g.errs[1 - x.t] += x.adv.filter((a) => a.why === 'ER').length; if (x.scored) runs[x.t][x.inn] = (runs[x.t][x.inn] || 0) + 1; });
+  g.pa.forEach((x) => { if (HITN[x.code]) g.hits[x.t]++; if (x.code === 'E' || x.bs === 'E') g.errs[1 - x.t]++; g.errs[1 - x.t] += x.adv.filter((a) => a.why === 'ER').length; if (x.scored) runs[x.t][x.inn] = (runs[x.t][x.inn] || 0) + 1; });
   for (let t = 0; t < 2; t++) {
     const sc = g.score[t], n = Math.max(sc.length, ...Object.keys(runs[t]).map(Number));
     for (let k = 1; k <= n; k++) { const v = runs[t][k] || 0; if (sc[k - 1] != null || v) sc[k - 1] = v; }
@@ -497,7 +508,7 @@ export function recount(g) {
   return g;
 }
 // 打席 k の記録を直す。c: {code, kk, bt, seq, note, rbi, reached(0〜4), outNo, pid, name}（省いた項目はそのまま）
-export const OUTC = { K: 1, OUT: 1, SAC: 1, SF: 1, DP: 1, OTHO: 1 };
+export const OUTC = { K: 1, OUT: 1, SAC: 1, SQZ: 1, SF: 1, DP: 1, OTHO: 1 };
 // 記録中の試合で打席 k を直す（「1つ戻す」で取り消せる）。いま塁にいる走者の位置は変えない
 export function onBase(k, g) { g = g || G; return !!g && g.bases.indexOf(k) >= 0; }
 export function correctLive(k, c) {
@@ -514,6 +525,8 @@ export function correctPa(g, k, c) {
     x.reached = Math.max(0, Math.min(4, +c.reached || 0)); x.scored = x.reached === 4;
     x.adv = x.adv.filter((a) => a.to <= x.reached); if (x.scored) x.rout = null;
   }
+  if (c.bs !== undefined) x.bs = BS[c.bs] ? c.bs : '';
+  if (!BUNT[x.code]) delete x.bs;
   if (c.er !== undefined) { if (c.er === 0 || c.er === 1) x.er = c.er; else delete x.er; }
   if (c.outNo != null) x.outNo = OUTC[x.code] ? Math.max(0, Math.min(3, +c.outNo || 0)) : 0;
   else if (!OUTC[x.code]) x.outNo = 0;

@@ -363,3 +363,47 @@ test('DH：相手チーム', () => {
   E.swapPos(0, 0, 3); assert.equal(E.dhOn(0), false); assert.deepEqual([E.G.opl[0].pos, E.G.opl[2].n, E.G.opl[2].pos], [3, '佐伯', 1]); assert.equal(E.pitcherName(0), '佐伯');
 });
 const F9n = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+// ---- スクイズ・バントで打者もセーフ ----
+test('スクイズ：三塁走者が生還して打点1、打数に数えない', () => {
+  roster(); E.newGame({ first: 1 });
+  E.play({ code: '3B', bt: 'L', seq: [8] });
+  E.play({ code: 'SQZ', bt: 'B', seq: [1, 3] });
+  assert.equal(E.total(1), 1); assert.equal(E.G.outs, 1); assert.equal(E.G.pa[1].rbi, 1);
+  const l = E.line('p2'); assert.deepEqual([l.pa, l.ab, l.rbi], [1, 0, 1]);
+  assert.equal(E.desc(E.G.pa[1]), 'スクイズ（1-3）');
+  assert.deepEqual(E.runInfo(E.G).map((x) => x.er), [1]);
+});
+test('送りバント：打者走者が野選でセーフ（アウトなし・打数なし・自責点のまま）', () => {
+  roster(); E.newGame({ first: 1 });
+  E.play({ code: '1B', bt: 'G', seq: [8] });
+  assert.deepEqual(E.defaultRunners('SAC', 'FC'), { 0: 2 });
+  assert.equal(E.checkRunners('SAC', { 0: 1 }, 'FC') != null, true); // 打者が一塁なら、走者は一塁に残れない
+  E.play({ code: 'SAC', bt: 'B', seq: [1], bs: 'FC', runners: { 0: 2 } });
+  assert.equal(E.G.outs, 0); assert.deepEqual(E.G.bases.map((r) => r != null), [true, true, false]);
+  assert.equal(E.G.pa[1].reached, 1); assert.equal(E.G.pa[1].bs, 'FC'); assert.equal(E.G.pa[1].outNo, 0);
+  assert.equal(E.line('p2').ab, 0); assert.deepEqual(E.G.errs, [0, 0]);
+  assert.equal(E.desc(E.G.pa[1]), '送りバント・打者セーフ（野選）（ピッチャー）');
+  E.play({ code: 'HR', bt: 'F', seq: [8] }); assert.deepEqual(E.runInfo(E.G).map((x) => x.er), [1, 1, 1]);
+});
+test('スクイズ：打者走者がエラーでセーフ（失策がつき、その打者の得点は自責点にならない）', () => {
+  roster(); E.newGame({ first: 1 });
+  E.play({ code: '3B', bt: 'L', seq: [8] });
+  E.play({ code: 'SQZ', bt: 'B', seq: [5], bs: 'E' });
+  assert.equal(E.total(1), 1); assert.equal(E.G.outs, 0); assert.deepEqual(E.G.errs, [1, 0]); assert.equal(E.G.pa[1].rbi, 1);
+  E.play({ code: 'HR', bt: 'F', seq: [8] });
+  assert.deepEqual(E.runInfo(E.G).map((x) => [x.k, x.er]), [[0, 1], [1, 0], [2, 1]]);
+  // 試合後の訂正で「アウト」に戻すと失策も消える
+  const g = JSON.parse(JSON.stringify(E.G)); E.correctPa(g, 1, { code: 'SQZ', bs: '', reached: 0, outNo: 1 });
+  assert.deepEqual(g.errs, [0, 0]); assert.equal(g.pa[1].bs, '');
+  E.correctPa(g, 1, { code: 'OUT' }); assert.equal('bs' in g.pa[1], false);
+});
+
+test('試合前：打順はそのままで守備位置だけ入れ替える', () => {
+  roster(); assert.equal(E.swapSeat(0, 3), true); // 1番(投) と 3番(一)
+  assert.deepEqual(E.LINEUP.slice(0, 3).map((x) => [x.pid, x.pos]), [['p1', 3], ['p2', 2], ['p3', 1]]);
+  assert.equal(E.swapSeat(0, 3), false);
+  E.setDH(true); const d = E.LINEUP.findIndex((x) => x.pos === 10); // DHの打順の選手を投手に → 打順に入らない投手と人が入れ替わる
+  const pt = E.LINEUP[9].pid, dh = E.LINEUP[d].pid; assert.equal(E.swapSeat(d, 1), true);
+  assert.deepEqual([E.LINEUP[9].pid, E.LINEUP[d].pid, E.LINEUP[d].pos], [dh, pt, 10]);
+});
