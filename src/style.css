@@ -382,3 +382,14 @@ h3.sub{font-size:14px;margin:18px 0 8px}h3.sub small{font-size:11px;color:var(--
 .orow button.p{cursor:pointer;background:var(--card);color:var(--ink);font-family:inherit;padding:0}
 .orow button.p.warn{background:var(--red);color:#fff}
 .orow button.p.pd{color:var(--red)}
+/* 守備位置をまとめて変更 */
+.seats{margin-top:10px;border-top:1px solid var(--line)}
+.seat{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.seat .on{font:800 18px/1 var(--num);width:22px;text-align:center}
+.seat .info{flex:1;min-width:0;display:flex;flex-direction:column}
+.seat .info small{color:var(--mute);font-size:11px}
+.seat select{font-size:16px;font-weight:900;border:1px solid var(--ink);border-radius:4px;padding:6px 8px;background:var(--card);min-width:64px}
+.seat.mv{background:#cc3a2b10}
+.seat.mv select{border-color:var(--red);color:var(--red)}
+.seat.mv .info small{color:var(--red);font-weight:700}
+.seat.fo{outline:2px solid var(--ink);outline-offset:-2px}

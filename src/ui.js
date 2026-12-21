@@ -708,17 +708,33 @@ function vBoardOpp() { // 相手チームのボード
     (ed ? '<div class="tools"><button data-oppsheet>名前・背番号・守備をまとめて編集</button></div><p class="hint">相手チームの情報は、この試合の記録として保存されます。同じ相手と次に対戦するときは、自動で引き継ぎます。</p>' : '') + '</div></div>';
   return h + qaCard();
 }
-// 打順の横の守備位置を押したとき：打順はそのままで、守備位置だけをほかの選手と入れ替える
+// 打順の横の守備位置を押したとき：何人かの守備位置をまとめて決めてから、1回で変える（打順は変わらない）。
+// 1人の位置を変えると、その位置にいた選手は空いた位置に移る（いつも全員の位置がそろった形のまま）。
+// 試合中は、変わった選手ごとに「元の位置→最後の位置」だけを守備変更として記録する
+function seatDraft(t) { const L = t === 1 ? E.LINEUP : (E.G.opl || []); return L.map((x) => ({ pid: x.pid, n: x.n, pos: x.pos || 0 })); }
+function seatOp(f, i, q) {
+  const D = f.draft, s = D[i], o = D.find((x) => x.pos === q); if (!s || o === s) return;
+  if (!f.live && f.t === 1 && o && (s === D[9] || o === D[9])) { const p = s.pid; s.pid = o.pid; o.pid = p; } // 試合前・DHあり：打順に入らない投手とは人を入れ替える
+  else { if (o) o.pos = s.pos; s.pos = q; if (o) f.touched[D.indexOf(o)] = 1; }
+  f.touched[i] = 1; f.ops.push([i, q]);
+}
 function seatSheet(t, i) {
-  const live = !!liveG(), L = t === 1 ? E.LINEUP : (E.G.opl || []), s = L[i]; if (!s) return;
-  const who = (x) => (t === 1 ? (E.byId(x.pid) || {}).name || '未設定' : x.n || '相手' + (L.indexOf(x) + 1) + '番');
-  const opts = F9.concat(!live && t === 1 && E.dhOn(1) ? [10] : []), pr = live ? E.pendRole(E.G, t, i) : '';
-  let h = '<h3>' + E.ordLab(i) + '　' + esc(who(s)) + 'の守備位置' + X + '</h3><p class="hint" style="margin:0">' + (pr ? E.ROLE[pr] + 'で出場中。守る位置を選んでください。' : '入れ替える位置を押すと、そこを守っている選手と守備位置だけが入れ替わります（打順は変わりません）。' + (live ? '交代の記録にも「守備変更」として残ります。' : '')) + '</p><div style="margin-top:10px">';
-  opts.forEach((q) => {
-    const o = L.find((x) => x.pos === q), me = o === s && !pr;
-    h += '<button class="rrow" ' + (me ? 'disabled' : 'data-seatpos="' + t + ',' + i + ',' + q + '"') + '><span class="pp">' + POS[q] + '</span><span class="info"><b>' + POSL[q] + '</b><small>' + (me ? 'いまの位置' : o ? E.ordLab(L.indexOf(o)) + '　' + esc(who(o)) + 'と入れ替え' : 'だれも守っていない') + '</small></span></button>';
-  });
-  openSheet(h + '</div>');
+  const live = !!liveG(), L = t === 1 ? E.LINEUP : (E.G.opl || []); if (!L[i]) return;
+  if (!form || form.kind !== 'seats' || form.t !== t) form = { kind: 'seats', t, live, focus: i, draft: seatDraft(t), touched: {}, ops: [] };
+  const f = form, D = f.draft, dh = E.dhOn(t), n = t === 1 ? (live ? 9 : D.length) : D.length;
+  const who = (x, k) => (t === 1 ? (E.byId(x.pid) || {}).name || '未設定' : x.n || '相手' + (k + 1) + '番');
+  const lock = (k) => live && dh && (k === 9 || L[k].pos === 10), opts = F9.filter((q) => !(live && dh && q === 1)).concat(!live && t === 1 && dh ? [10] : []);
+  let h = '<h3>守備位置の変更' + X + '</h3><p class="hint" style="margin:0">変えたい選手の位置を選んでください。その位置にいた選手は、空いた位置にいったん移ります。何人でも続けて選べます。最後に「この内容で変更する」を押すと、まとめて変わります（打順はそのまま）。' + (live ? '<br>記録には、動いた選手ごとに「元の位置→新しい位置」だけが残ります。' : '') + (live && dh ? '<br>DHが関係する変更は、打順の名前を押して行ってください。' : '') + '</p><div class="seats">';
+  const changed = [];
+  for (let k = 0; k < n; k++) {
+    const x = D[k], o = L[k], pr = live ? E.pendRole(E.G, t, k) : '', mv = live ? x.pos !== (o.pos || 0) || (pr && f.touched[k]) : x.pos !== (o.pos || 0) || x.pid !== o.pid, from = pr ? PCH[pr] : o.pos ? POS[o.pos] : '—';
+    if (mv) changed.push(who(x, k) + ' ' + (pr ? E.ROLE[pr] : POS[o.pos] || '—') + '→' + POS[x.pos]);
+    h += '<label class="seat' + (mv ? ' mv' : '') + (k === f.focus ? ' fo' : '') + '"><span class="on">' + (k === 9 ? '投' : k + 1) + '</span><span class="info"><b>' + esc(who(x, k)) + '</b><small>' + (mv ? 'いま ' + from + ' → ' : 'いま ' + from) + '</small></span>' +
+      (lock(k) ? '<span class="pp">' + (POS[x.pos] || '—') + '</span>' : '<select data-seatsel="' + k + '" aria-label="' + E.ordLab(k) + 'の新しい守備位置">' + (x.pos ? '' : '<option value="0" selected>—</option>') + opts.map((q) => '<option value="' + q + '"' + (x.pos === q ? ' selected' : '') + '>' + POS[q] + '</option>').join('') + '</select>') + '</label>';
+  }
+  h += '</div>' + (changed.length ? '<div class="note" style="margin-top:10px">変更：' + changed.map(esc).join('、') + '</div>' : '') +
+    '<button class="btn" data-seatsave ' + (changed.length ? '' : 'disabled') + '>' + (changed.length ? 'この内容で変更する（' + changed.length + '人）' : '位置を選んでください') + '</button>' + (changed.length ? '<button class="btn ghost" data-seatreset>選び直す</button>' : '');
+  openSheet(h, 'seats' + t);
 }
 function opposSheet(pos) {
   const g = E.G; let h = '<h3>' + POSL[pos] + 'を守る選手' + X + '</h3><p class="hint" style="margin:0">打順から選んでください。</p>';
@@ -1134,7 +1150,7 @@ function render() {
 }
 
 /* ---------- 操作 ---------- */
-const EDIT = ['qa', 'qaissue', 'qarevoke', 'pitch', 'play', 'now', 'bt', 'bs', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'seat', 'seatpos', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'invite', 'invshare', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2', 'fixpa', 'savepa', 'editgame', 'savemeta', 'import', 'impsrc', 'imppick', 'impcopy', 'impgo', 'dh', 'enddh', 'tbsheet', 'tbset', 'tbgo', 'tbend', 'era', 'ersheet', 'erset', 'pmeas', 'msbulk', 'msbev', 'msbulksave', 'msadd', 'msfev', 'mssave1', 'msdel', 'msdel2'];
+const EDIT = ['qa', 'qaissue', 'qarevoke', 'pitch', 'play', 'now', 'bt', 'bs', 'pos', 'back', 'o', 'ok', 'cancel', 'undo', 'steal', 'all', 'base', 'run', 'lim', 'slot', 'assign', 'unassign', 'grip', 'seat', 'seatsave', 'seatreset', 'share', 'member', 'mset', 'mdel', 'invdel', 'newinvite', 'invite', 'invshare', 'perm', 'pstats', 'addplayer', 'editplayer', 'saveplayer', 'delplayer', 'delplayer2', 'fpos', 'fsk', 'startgame', 'gfirst', 'showopl', 'oppsheet', 'saveopp', 'rn', 'subsheet', 'slotrole', 'subin', 'slotpos', 'slotsave', 'oppos', 'oppos2', 'oppbench', 'opbsave', 'opbdel', 'opbadd', 'endgame', 'endgame2', 'delgame', 'delgame2', 'fixpa', 'savepa', 'editgame', 'savemeta', 'import', 'impsrc', 'imppick', 'impcopy', 'impgo', 'dh', 'enddh', 'tbsheet', 'tbset', 'tbgo', 'tbend', 'era', 'ersheet', 'erset', 'pmeas', 'msbulk', 'msbev', 'msbulksave', 'msadd', 'msfev', 'mssave1', 'msdel', 'msdel2'];
 document.addEventListener('click', (e) => {
   if (e.target.id === 'sheet') { closeSheet(); return; }
   const t = e.target.closest('button'); if (!t || t.disabled) return; const d = t.dataset, g = E.G;
@@ -1316,11 +1332,14 @@ document.addEventListener('click', (e) => {
     if (!ok) { toast('交代できませんでした'); return; }
     toast(E.subText(E.G.subs[E.G.subs.length - 1]) + ' を記録しました'); closeSheet(); rec = true;
   }
-  else if (d.seat) { const a = d.seat.split(','); seatSheet(+a[0], +a[1]); return; }
-  else if (d.seatpos) {
-    const a = d.seatpos.split(',').map(Number), t = a[0], i = a[1], q = a[2], L = t === 1 ? E.LINEUP : E.G.opl, from = L[i] && L[i].pos, dh0 = liveG() && E.dhOn(t);
-    if (liveG()) { if (!E.swapPos(t, i, q)) return; rec = true; } else if (!E.swapSeat(i, q)) return;
-    if (t === 1) saveLineup(); closeSheet(); toast(dh0 && !E.dhOn(t) ? 'DHを解除しました。投手も打順に入ります' : '守備位置を入れ替えました（' + (E.ROLE[E.pendRole(E.G, t, i)] || POS[from] || '') + ' ⇄ ' + POS[q] + '）');
+  else if (d.seat) { form = null; const a = d.seat.split(','); seatSheet(+a[0], +a[1]); return; }
+  else if ('seatreset' in d) { const f = form; if (!f || f.kind !== 'seats') return; f.draft = seatDraft(f.t); f.touched = {}; f.ops = []; seatSheet(f.t, f.focus); return; }
+  else if ('seatsave' in d) {
+    const f = form; if (!f || f.kind !== 'seats') return; let ok;
+    if (f.live) { if (!liveG()) return; ok = E.setSeats(f.t, f.draft.map((x) => x.pos), Object.keys(f.touched).map(Number)); if (ok) rec = true; }
+    else { ok = false; f.ops.forEach((op) => { if (E.swapSeat(op[0], op[1])) ok = true; }); }
+    if (!ok) { toast('変更する内容がありません'); return; }
+    if (f.t === 1) saveLineup(); closeSheet(); toast('守備位置を変更しました');
   }
   else if (d.slotpos) { const f = form, dh0 = E.dhOn(f.t); if (E.swapPos(f.t, f.i, +d.slotpos)) { if (f.t === 1) saveLineup(); touch(); render(); if (dh0 && !E.dhOn(f.t)) { closeSheet(); toast('DHを解除しました。投手も打順に入ります'); return; } } slotSheet(f.t, f.i); return; }
   else if ('slotsave' in d) { const f = form, o = E.G.opl[f.i]; o.n = (f.cn || '').trim(); o.no = (f.cno || '').trim(); closeSheet(); rec = true; }
@@ -1453,6 +1472,7 @@ document.addEventListener('input', (e) => {
   const fb = e.target.dataset && e.target.dataset.fb; if (fb && form && form.opb) { const a = fb.split(','); form.opb[+a[0]][a[1]] = e.target.value; }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.dataset && e.target.dataset.seatsel && form && form.kind === 'seats' && isEd()) { const k = +e.target.dataset.seatsel; form.focus = k; seatOp(form, k, +e.target.value); seatSheet(form.t, k); return; }
   if (e.target.dataset && e.target.dataset.mplayer && A.role === 'admin') { const m = A.members.find((x) => x.user_id === e.target.dataset.mplayer), v = e.target.value || null; if (m) act(async () => { await db.updateMember(A.team.id, m.user_id, { player_id: v }); m.player_id = v; memberSheet(m.user_id); }, 'ひも付けを変更しました'); return; }
   if (e.target.id !== 'photo' || !e.target.files[0] || !isEd()) return;
   const pid = e.target.dataset.pid, ros = e.target.dataset.roster, fr = new FileReader();
