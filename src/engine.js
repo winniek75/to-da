@@ -48,6 +48,13 @@ export function place(pos, pid) {
   else { s.pos = o.pos; o.pos = pos; }
 }
 
+// 試合前のオーダーで、打順 i の選手の守備位置を pos にする（そこを守っていた選手と入れ替え。打順は変えない）
+// DHを使っていて、打順に入らない投手と入れ替えるときは、人を入れ替える
+export function swapSeat(i, pos) {
+  const s = LINEUP[i], o = LINEUP.find((x) => x.pos === pos); if (!s || !o || s === o) return false;
+  if (s === LINEUP[9] || o === LINEUP[9]) { const p = s.pid; s.pid = o.pid; o.pid = p; } else { o.pos = s.pos; s.pos = pos; }
+  return true;
+}
 export function byId(id) { return PLAYERS.find((p) => p.id === id); }
 export function teamNames(g) { g = g || G; return [(g && g.opp) || '相手チーム', TEAM_NAME]; }
 // 攻撃中のチーム（0=相手, 1=自チーム）。first は表に攻撃するチーム

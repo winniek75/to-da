@@ -379,3 +379,6 @@ h3.sub{font-size:14px;margin:18px 0 8px}h3.sub small{font-size:11px;color:var(--
 .orow.tgt{background:#1d46361a;outline:2px dashed var(--field);outline-offset:-2px}
 .orow.sel{background:#cc3a2b14;outline:2px solid var(--red);outline-offset:-2px}
 .orow.sel .grip .n{color:var(--red)}
+.orow button.p{cursor:pointer;background:var(--card);color:var(--ink);font-family:inherit;padding:0}
+.orow button.p.warn{background:var(--red);color:#fff}
+.orow button.p.pd{color:var(--red)}

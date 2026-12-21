@@ -398,3 +398,12 @@ test('スクイズ：打者走者がエラーでセーフ（失策がつき、�
   assert.deepEqual(g.errs, [0, 0]); assert.equal(g.pa[1].bs, '');
   E.correctPa(g, 1, { code: 'OUT' }); assert.equal('bs' in g.pa[1], false);
 });
+
+test('試合前：打順はそのままで守備位置だけ入れ替える', () => {
+  roster(); assert.equal(E.swapSeat(0, 3), true); // 1番(投) と 3番(一)
+  assert.deepEqual(E.LINEUP.slice(0, 3).map((x) => [x.pid, x.pos]), [['p1', 3], ['p2', 2], ['p3', 1]]);
+  assert.equal(E.swapSeat(0, 3), false);
+  E.setDH(true); const d = E.LINEUP.findIndex((x) => x.pos === 10); // DHの打順の選手を投手に → 打順に入らない投手と人が入れ替わる
+  const pt = E.LINEUP[9].pid, dh = E.LINEUP[d].pid; assert.equal(E.swapSeat(d, 1), true);
+  assert.deepEqual([E.LINEUP[9].pid, E.LINEUP[d].pid, E.LINEUP[d].pos], [dh, pt, 10]);
+});
