@@ -1,0 +1,16 @@
+# TO-DA (Xserver)
+RewriteEngine On
+RewriteCond %{HTTPS} !on
+RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [R=301,L]
+
+# 入口のページは毎回新しいものを読む（更新がすぐ反映されるように）
+<FilesMatch "\.(html)$">
+  Header set Cache-Control "no-cache"
+</FilesMatch>
+# assets/ の中は名前が毎回変わるので長く保存してよい
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|css)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+Options -Indexes

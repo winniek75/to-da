@@ -17,7 +17,7 @@
 - 画面：Vite + 素の JavaScript（`src/ui.js`）
 - 記録エンジン：`src/engine.js`（画面にもDBにも依存しない。`npm test` でテスト）
 - データ：Supabase（認証・Postgres）。権限はデータベース側のRLSで強制（`supabase/migrations/0001_init.sql`）
-- 公開：Vercel（静的サイト）。サーバーを移すときは `npm run build` の `dist/` を置くだけ
+- 公開：Xサーバー（to-da.leapxwise.com）。main に入ると `.github/workflows/deploy-xserver.yml` が `dist/` をFTPで自動アップロードする（FTP情報は GitHub の Secrets）
 
 ## 開発
 ```
