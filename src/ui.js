@@ -882,7 +882,7 @@ function memberSheet(uid, cf) {
 }
 /* おじワイズの野球なるほどQ&A（別アプリ。子ども向けのルールクイズ） */
 const QA_URL = 'https://ojiwise-baseball-qa.vercel.app/';
-const qaCard = () => '<a class="qa" href="' + QA_URL + '" target="_blank" rel="noopener"><span class="qi" aria-hidden="true">⚾</span><span class="info"><b>おじワイズの野球なるほどQ&amp;A</b><small>子ども向けの野球ルールクイズ。161問・バッジあつめ</small></span><span class="go" aria-hidden="true">↗</span></a>';
+const qaCard = () => '<a class="qa" href="' + QA_URL + '" target="_blank" rel="noopener"><span class="qi" aria-hidden="true">⚾</span><span class="info"><b>おじワイズの野球なるほどQ&amp;A</b><small>子ども向けの野球ルールクイズ。3つのレベルとバッジあつめ</small></span><span class="go" aria-hidden="true">↗</span></a>';
 // ヘッダーのチーム名から：チームの切り替え
 function teamsSheet() {
   let h = '<h3>チームの切り替え' + X + '</h3>';
