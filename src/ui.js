@@ -214,6 +214,17 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { flush(); e.prevent
 const TERMS_A = '<a href="/terms.html" target="_blank" rel="noopener">利用規約</a>';
 const PRIVACY_A = '<a href="/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>';
 const CONTACT = 'to-da@leapxwise.com';
+// 使い方ガイド（public/guide/ の静的ページ。ログインしなくても読め、PDFの保存もそこからできる）。/guide/index.html は役割を選ぶ入口
+const GUIDE = { staff: ['/guide/staff.html', '管理者・記録担当用', '準備・スコア入力・成績・保護者の招待'], viewer: ['/guide/viewer.html', '閲覧者用（保護者・選手）', '速報・スコアブック・成績の見かた'] };
+const GUIDE_A = '<a href="/guide/index.html" target="_blank" rel="noopener">使い方ガイド</a>';
+const guideKey = (role) => (role === 'viewer' ? 'viewer' : 'staff');
+const guideLink = (k, cls) => '<a class="qa' + (cls || '') + '" href="' + GUIDE[k][0] + '" target="_blank" rel="noopener"><span class="qi" aria-hidden="true">📖</span><span class="info"><b>' + GUIDE[k][1] + '</b><small>' + GUIDE[k][2] + '</small></span><span class="go" aria-hidden="true">↗</span></a>';
+// はじめての方向けの案内。自分の役割に合うガイドを画面の上に出し、✕で閉じたら出さない（あとからはメニューで開ける）
+const guideSeen = (k) => { try { return localStorage.getItem('toda:guide:' + k) === '1'; } catch (_) { return false; } };
+function guideCard() {
+  const k = guideKey(A.role); if (A.preview || guideSeen(k)) return '';
+  return '<section class="gcard" aria-label="使い方ガイド"><div class="gh"><b>はじめての方へ</b><button data-guideclose="' + k + '" aria-label="この案内を閉じる">✕</button></div><a class="btn" href="' + GUIDE[k][0] + '" target="_blank" rel="noopener">📖 使い方ガイドを見る</a><p class="hint">' + GUIDE[k][1] + '。写真つきで、PDFでも保存できます。閉じたあとも、右上の「≡」からいつでも見られます。</p></section>';
+}
 function vAuth() {
   const mode = A.authMode, up = mode === 'up';
   const head = '<div class="center"><form class="box" data-form="auth"><h1>TO-DA<small>投打｜野球スコア＆オーダー</small></h1>';
@@ -239,7 +250,7 @@ function vAuth() {
     '<button class="btn" type="submit"' + dis + '>' + (up ? 'アカウントを作る' : 'ログイン') + '</button>' + msg +
     (up ? '' : '<button type="button" class="lnk" data-authmode="forgot">パスワードを忘れた方</button>') +
     '<button type="button" class="lnk" data-authmode="' + (up ? 'in' : 'up') + '">' + (up ? 'アカウントをお持ちの方はログイン' : 'はじめての方はアカウントを作る') + '</button>' +
-    '<p class="legal">' + (up ? 'アカウントを作ると、' + TERMS_A + 'と' + PRIVACY_A + 'に同意したことになります。' : TERMS_A + '・' + PRIVACY_A) + '</p></form></div>';
+    '<p class="legal">' + (up ? 'アカウントを作ると、' + TERMS_A + 'と' + PRIVACY_A + 'に同意したことになります。' : TERMS_A + '・' + PRIVACY_A) + '<br>' + GUIDE_A + '</p></form></div>';
 }
 function vOnboard() {
   const dis = A.busy ? ' disabled' : '', top = ' style="border:0;margin-top:22px;padding-top:0"';
@@ -250,7 +261,7 @@ function vOnboard() {
     '<label class="chk"><input type="checkbox" id="f-sample">サンプル選手12人を入れて試す（あとで消せます）</label><button class="btn" type="submit"' + dis + '>チームを作る</button><p class="hint">1つのアカウントで作れるチームは' + db.TEAM_MAX + 'つまでです（高学年・低学年など）。</p></form>';
   const msg = A.msg ? '<div class="msg">' + esc(A.msg) + '</div>' : '';
   const foot = A.team ? '<button class="lnk" data-backapp>もどる</button>' : '<button class="lnk" data-logout>ログアウト</button>';
-  const box = (sub, body) => '<div class="center"><div class="box"><h1>TO-DA<small>' + sub + '</small></h1>' + body + '</div></div>';
+  const box = (sub, body) => '<div class="center"><div class="box"><h1>TO-DA<small>' + sub + '</small></h1>' + body + '<p class="legal">はじめての方は ' + GUIDE_A + ' をご覧ください</p></div></div>';
   // 招待リンク・QRから来た人：参加だけ（チームを作る欄は出さない）
   if (INV) return box('チームに参加する', '<p>招待されたチームに参加します。' + (invCode() ? '' : '受け取った招待コードと、') + '表示名（例：関（保護者））を入れて「参加する」を押してください。</p>' + join(true) + msg + (A.teams.length ? '<button class="lnk" data-invskip>参加しないで、もどる</button>' : foot + '<p class="hint" style="text-align:center">招待されていない方（自分でチームを作る指導者の方）は<button class="lnk" style="display:inline;margin:0;padding:0" data-invskip>こちら</button></p>'));
   // 見るだけで参加しているアカウント（保護者など）：参加を先に。チームを作るのは指導者向けの小さなリンクから
@@ -915,7 +926,7 @@ function importSheet() {
   openSheet(h, 'import');
 }
 function menuSheet() {
-  let h = '<h3>メニュー' + X + '</h3><div class="sl">チーム</div>';
+  let h = '<h3>メニュー' + X + '</h3><div class="sl" style="margin-top:0">使い方ガイド</div>' + (A.teams.some((m) => m.role !== 'viewer') ? guideLink('staff') + guideLink('viewer', ' nx') : guideLink('viewer')) + '<div class="sl">チーム</div>';
   A.teams.forEach((m) => { h += '<button class="rrow" data-team-open="' + m.team.id + '"><span class="info"><b>' + esc(m.team.name) + '</b><small>' + ROLE_L[m.role] + (m.sibling ? '（同じクラブのチーム）' : '') + (m.team.id === A.team.id ? '・表示中' : '') + '</small></span></button>'; });
   h += '<div class="tools"><button data-onboard>' + (viewerOnly() ? 'ほかのチームに参加する' : 'チームを作る・参加する') + '</button></div><p class="hint" style="margin:6px 0 0">高学年・低学年などは、チームを分けて作ると、名簿・試合・成績・保護者の閲覧が混ざりません。同じ選手は「＋ ほかのチームから」で両方に入れられます。</p>';
   if (A.role === 'admin') { if (!form || form.kind !== 'team') form = { kind: 'team', name: A.team.name }; h += '<div class="sl">チーム名の変更</div><label class="fld2"><input data-f="name" maxlength="60" value="' + esc(form.name) + '"></label><button class="btn ghost" data-renameteam>チーム名を保存</button>'; }
@@ -1143,7 +1154,7 @@ function render() {
   const vw = !isEd(); if (vw && view === 'input') view = 'board';
   const tabs = [['board', 'ボード', '<path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/><path d="M12 9.5l2.5 2.5-2.5 2.5L9.5 12z"/>'], ['input', 'スコア入力', '<circle cx="12" cy="12" r="8.5"/><path d="M6.3 5.8c2.6 3.4 2.6 9 0 12.4M17.7 5.8c-2.6 3.4-2.6 9 0 12.4"/>'], ['book', 'スコアブック', '<rect x="4.5" y="3.5" width="15" height="17" rx="1"/><path d="M4.5 9h15M4.5 14.5h15M10 3.5v17"/>'], ['stats', '成績', '<path d="M5 19.5v-8M11 19.5v-15M17 19.5v-6M3 19.5h18"/>']].filter((t) => !(vw && t[0] === 'input'));
   const keep = $('#main') ? $('#main').scrollTop : 0, same = root.dataset.view === view, bookScroll = $('.scroll') && root.dataset.view === 'book' ? $('.scroll').scrollLeft : null;
-  root.innerHTML = '<div id="app"><header><div class="logo">TO-DA<small>投打</small></div><button class="tn" data-teams aria-label="チームの切り替え">' + esc(A.team.name) + (A.teams.length > 1 ? ' <span aria-hidden="true">▾</span>' : '') + '</button>' + (A.role !== 'viewer' ? '<span class="sv ' + (A.saving === 'ok' ? '' : A.saving) + '"></span><div class="seg" aria-label="表示の切り替え"><button data-role="editor" aria-pressed="' + !A.preview + '">編集</button><button data-role="viewer" aria-pressed="' + A.preview + '">閲覧</button></div>' + (A.preview ? '' : '<button class="gear" data-share>共有</button>') : '') + '<button class="gear" data-menu aria-label="メニュー">≡</button></header><main id="main">' +
+  root.innerHTML = '<div id="app"><header><div class="logo">TO-DA<small>投打</small></div><button class="tn" data-teams aria-label="チームの切り替え">' + esc(A.team.name) + (A.teams.length > 1 ? ' <span aria-hidden="true">▾</span>' : '') + '</button>' + (A.role !== 'viewer' ? '<span class="sv ' + (A.saving === 'ok' ? '' : A.saving) + '"></span><div class="seg" aria-label="表示の切り替え"><button data-role="editor" aria-pressed="' + !A.preview + '">編集</button><button data-role="viewer" aria-pressed="' + A.preview + '">閲覧</button></div>' + (A.preview ? '' : '<button class="gear" data-share>共有</button>') : '') + '<button class="gear" data-menu aria-label="メニュー">≡</button></header><main id="main">' + (view === 'input' ? '' : guideCard()) +
     { board: vBoard, input: vInput, book: vBook, stats: vStats }[view]() + '</main><nav role="tablist" style="grid-template-columns:repeat(' + tabs.length + ',1fr)">' + tabs.map((t) => '<button role="tab" data-v="' + t[0] + '" aria-selected="' + (view === t[0]) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">' + t[2] + '</svg>' + t[1] + '</button>').join('') + '</nav></div>';
   root.dataset.view = view; if (same) $('#main').scrollTop = keep;
   const sc = $('.scroll'); if (sc && view === 'book') { const cur = sc.querySelector('th.cur'); if (same && bookScroll != null) sc.scrollLeft = bookScroll; else if (cur) { const pv = cur.previousElementSibling, nmw = sc.querySelector('th').offsetWidth; sc.scrollLeft = Math.max(0, (pv && pv.cellIndex > 0 ? pv : cur).offsetLeft - nmw); } }
@@ -1169,6 +1180,7 @@ document.addEventListener('click', (e) => {
   else if (d.invshare) { const v = A.invites.find((x) => x.code === d.invshare); if (v) navigator.share({ title: 'TO-DAへの招待', text: inviteText(v) }).catch(() => { /* 閉じただけ */ }); return; }
   else if (d.teamOpen) { closeSheet(); const m = A.teams.find((x) => x.team.id === d.teamOpen); if (m && m.team.id !== A.team.id) { act(() => openTeam(m)); return; } }
   else if ('menu' in d) { menuSheet(); return; }
+  else if (d.guideclose) { try { localStorage.setItem('toda:guide:' + d.guideclose, '1'); } catch (_) { /* 無視 */ } toast('メニュー「≡」からいつでも見られます'); }
   else if ('ops' in d || 'opsreload' in d) { closeSheet(); openOps(); return; }
   else if (d.opskey) { A.opsKey = d.opskey; }
   else if ('teams' in d) { teamsSheet(); return; }

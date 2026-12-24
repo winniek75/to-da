@@ -289,7 +289,12 @@ header .logo small{font:700 11px var(--body);letter-spacing:.1em;margin-left:6px
 .qa .qi{font-size:22px;line-height:1;flex:none}
 .qa .info{flex:1;min-width:0}.qa b{display:block;font-size:14px;font-weight:900}.qa small{display:block;color:var(--mute);font-size:12px}
 .qa .go{font-weight:900;color:var(--mute);flex:none}
-.sheet .qa{margin:0}
+.sheet .qa{margin:0}.sheet .qa.nx{margin-top:8px}
+/* 使い方ガイドの案内（はじめての方向け。閉じるまで画面の上に出る） */
+.gcard{margin:12px 0 4px;padding:10px 14px 12px;border:1px solid var(--ink);border-radius:6px;background:var(--card)}
+.gcard .gh{display:flex;align-items:center;justify-content:space-between}.gcard .gh b{font-size:15px;font-weight:900}
+.gcard .gh button{width:40px;height:40px;margin:-6px -10px -6px 0;font-size:14px}
+.gcard .btn{margin-top:6px;text-decoration:none}
 /* ルール学習 */
 .qbar{display:inline-block;width:64px;height:6px;border-radius:3px;background:var(--soft);overflow:hidden;vertical-align:middle}.qbar i{display:block;height:100%;background:var(--ball)}
 .grow .qp{display:flex;align-items:center;gap:6px;flex:none}.grow .qp b{font:700 15px var(--num);font-stretch:80%;width:34px;text-align:right}

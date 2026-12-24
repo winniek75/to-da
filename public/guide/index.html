@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#1f4a35"><title>使い方ガイド｜TO-DA 投打</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet"><style>*{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:#f4f2ea;color:#17191a;font:500 15px/1.7 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;padding:10px 18px;background:#f4f2ea;border-bottom:1px solid #dad6c9}
+.logo{font:800 17px/1 "Archivo",sans-serif;letter-spacing:.2em;text-decoration:none}.logo small{font:700 11px "Zen Kaku Gothic New",sans-serif;margin-left:6px;color:#666b6c}
+.bar .back{margin-left:auto;font-size:13px;font-weight:700;padding:6px 0}
+.hero{background:#1f4a35;color:#fff;padding:28px 18px 26px}.hero>*,main,footer{max-width:720px;margin-left:auto;margin-right:auto}
+.hero .who{margin-top:0;margin-bottom:6px;color:#fbbf24;font-weight:900;font-size:14px}.hero h1{margin-top:0;margin-bottom:8px;font-size:32px;font-weight:900;line-height:1.25}.hero p{margin-top:0;margin-bottom:18px}
+.dl{display:block;text-align:center;background:#fff;color:#17191a;border-radius:4px;padding:11px;font-weight:900;font-size:15px;line-height:1.4;text-decoration:none}.dl small{display:block;font-size:12px;font-weight:500;color:#666b6c}
+main{padding:0 18px}
+.pg{padding:34px 0 30px;border-bottom:1px solid #dad6c9;scroll-margin-top:46px}
+.top{display:flex;align-items:center;gap:12px}.no{font:800 34px/1 "Archivo",sans-serif}
+.tt small{display:block;font-size:12px;font-weight:700}.tt h1{margin:0;font-size:21px;font-weight:900;line-height:1.35}
+.newt{display:inline-block;background:#c42a1c;color:#fff;font-size:10px;font-weight:900;border-radius:3px;padding:1px 6px;margin-left:8px;vertical-align:3px}
+.lead{margin:10px 0 18px}
+/* 写真は1枚ずつ、横に送って見る */
+.row{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -18px;padding:0 18px 10px;scroll-padding:0 18px}
+.row>div{flex:0 0 min(74vw,300px);scroll-snap-align:start}
+@media (min-width:700px){.row>div{flex:1 1 0;min-width:0}.row.r2>div{flex:0 1 270px}}
+.ph{position:relative;border:6px solid #17191a;border-radius:22px;overflow:hidden;background:#f4f2ea;aspect-ratio:1/2}.ph img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.hl{position:absolute;border:2px solid #dc2626;border-radius:5px;box-shadow:0 0 0 3px rgba(220,38,38,.15)}
+.bd{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#dc2626;color:#fff;font:800 13px/1 "Archivo",sans-serif;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+.cap{font-size:15px;font-weight:900;margin:12px 0 6px}
+.st{list-style:none;margin:0;padding:0}.st li{display:flex;gap:9px;margin:0 0 8px;line-height:1.6}
+.st li i{font:800 12px/1 "Archivo",sans-serif;flex:none;width:21px;height:21px;border-radius:50%;background:#dc2626;color:#fff;display:flex;align-items:center;justify-content:center;margin-top:2px}.st li i.d{background:none;color:#666b6c;font-size:16px}
+.k{display:inline-block;border:1px solid #17191a;background:#fffefb;border-radius:4px;padding:0 6px;font-weight:700;font-size:13px;line-height:1.6;margin:0 1px}
+.pt{display:flex;gap:10px;background:#fffefb;border:1px solid #dad6c9;border-radius:6px;padding:12px 14px;margin-top:18px;font-size:14px}.pt .ic{font-size:20px;line-height:1.3}.pt b.h{display:block;font-size:15px}
+.map{display:grid;gap:12px}.mc{border-radius:8px;padding:14px;color:#fff;min-height:0!important}.mc h2{margin:0;font-size:17px;font-weight:900}.mc .s{font-size:13px;margin-bottom:8px}
+.mc a{display:flex;gap:10px;align-items:center;min-height:44px;padding:6px 12px;margin-top:6px;border-radius:5px;background:rgba(255,255,255,.14);font-weight:700;text-decoration:none}.mc a i{font:800 15px "Archivo",sans-serif;width:22px;flex:none}.mc .nw{color:#fde68a;font-size:11px;font-weight:900;margin-left:6px}
+@media (min-width:560px){.map{grid-template-columns:1fr 1fr}}
+.pg>h2{font-size:17px!important;font-weight:900;margin:24px 0 10px!important}
+.roles,.faq,.ck{display:grid;gap:10px}@media (min-width:560px){.roles{grid-template-columns:repeat(3,1fr)}.faq,.ck{grid-template-columns:1fr 1fr}}
+.map+.faq{margin-top:18px!important}
+.ro,.cd,.fq{background:#fffefb;border:1px solid #dad6c9;border-radius:6px;padding:13px 15px;font-size:14px}.ro .e{font-size:22px;margin-right:8px}.ro b,.fq b{font-size:15px}.ro b{display:block}.ro small{display:block;color:#666b6c}
+.cd{margin-bottom:12px}.cd h3{margin:0 0 8px;font-size:16px;font-weight:900;display:flex;gap:8px}.cd p{margin:0}.faq .cd{margin:0}
+.fq b:first-child{display:block}.fq b:first-child:before{content:'Q ';color:#c42a1c;font-weight:900}
+.two>div:first-child{max-width:270px}.two>div+div{margin-top:20px}@media (min-width:640px){.two{display:grid;grid-template-columns:240px 1fr;gap:24px}.two>div+div{margin-top:0}}
+.ck h3{font-size:16px;margin:12px 0 4px}.ck div.i{display:flex;gap:10px;border-bottom:1px solid #dad6c9;padding:8px 0}.ck div.i:before{content:'';width:18px;height:18px;border:1.5px solid #17191a;border-radius:3px;flex:none;background:#fff;margin-top:4px}
+footer{padding:28px 18px 90px;text-align:center;font-size:14px}footer .dl{background:#17191a;color:#fff}footer .dl small{color:#d5d2c8}
+.totoc{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));background:#17191a;color:#fff;font-weight:900;font-size:14px;text-decoration:none;border-radius:24px;padding:11px 18px}
+.pickg{display:block;margin:14px 0;padding:18px;border:1px solid #17191a;border-radius:6px;background:#fffefb;text-decoration:none}.pickg b{display:block;font-size:18px;font-weight:900}.pickg span{font-size:14px;color:#565b5c}</style></head><body><header class="bar"><a class="logo" href="/">TO-DA<small>投打</small></a><a class="back" href="/">アプリにもどる</a></header><div class="hero"><h1>使い方ガイド</h1><p style="margin-bottom:0">あなたの使い方に合うほうを選んでください。</p></div><main style="padding-top:12px"><a class="pickg" href="viewer.html"><b>閲覧者用（保護者・選手）</b><span>チームに招待されて、速報や成績を見る方</span></a><a class="pickg" href="staff.html"><b>管理者・記録担当用</b><span>チームを作る方、スコアを付ける方、コーチ</span></a></main></body></html>
