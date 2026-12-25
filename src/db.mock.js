@@ -44,6 +44,9 @@ export async function loadStates(ids) { const out = {}; ids.forEach((id) => { if
 const BOOKS = {};
 export async function bookGet(pid) { return BOOKS[pid] ? clone(BOOKS[pid]) : null; }
 export async function bookSave(tid, pid, row) { BOOKS[pid] = clone(row); }
+const GROWTH = {};
+export async function growthGet(pid, season) { return GROWTH[pid + season] ? clone(GROWTH[pid + season]) : null; }
+export async function growthSave(tid, pid, season, row) { GROWTH[pid + season] = clone(row); }
 export async function deleteGame(gid) { T.games = T.games.filter((g) => g.id !== gid); T.lines = T.lines.filter((l) => l.game_id !== gid); }
 export async function createInvite(tid, inv) { const r = { code: 'CODE' + id().toUpperCase() + 'XYZ', team_id: tid, role: inv.role, player_id: inv.player_id || null, label: inv.label || '' }; T.invites.push(r); return clone(r); }
 export async function deleteInvite(code) { T.invites = T.invites.filter((x) => x.code !== code); }

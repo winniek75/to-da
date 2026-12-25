@@ -338,3 +338,76 @@ export function drawMessage(d) {
   footer(c, pal, 3, d.note);
   return cv;
 }
+
+/* ================= 成長シート（A4・1枚。家で印刷しやすいように地は白） ================= */
+const INK = '#17191a', SUB = '#5f6567', RULE = '#dad6c9', SOFT = '#e9e5d9', UP = '#b93224';
+function lineChart(c, s, x, y, w, h, main) {
+  c.strokeStyle = RULE; c.lineWidth = 1; c.strokeRect(x + .5, y + .5, w - 1, h - 1);
+  T(c, s.label, x + 11, y + 26, f(13, 700), INK); const lw = c.measureText(s.label).width; T(c, '（' + s.unit + '）', x + 11 + lw, y + 26, f(11, 500), SUB);
+  if (s.gain) T(c, s.gain.text, x + w - 11, y + 27, f(15, 900), UP, 'right');
+  const L0 = x + 26, R0 = x + w - 58, T0 = y + 60, B0 = y + h - 40, n = s.pts.length, last = s.pts[n - 1];
+  if (n === 1) {
+    T(c, last.text, x + w / 2, y + h / 2 + 18, f(38, 800, NUM), INK, 'center');
+    T(c, +last.on.split('-')[1] + '月' + +last.on.split('-')[2] + '日の記録', x + w / 2, y + h - 18, f(11, 500), SUB, 'center'); return;
+  }
+  const t = (d) => new Date(d + 'T00:00:00').getTime(), t0 = t(s.pts[0].on), t1 = t(last.on), vs = s.pts.map((p) => p.v), lo = Math.min(...vs), hi = Math.max(...vs);
+  const P = s.pts.map((p) => [L0 + (t(p.on) - t0) / (t1 - t0) * (R0 - L0), hi === lo ? (T0 + B0) / 2 : B0 - (p.v - lo) / (hi - lo) * (B0 - T0)]);
+  L(c, L0, y + h - 26, R0, y + h - 26, RULE);
+  c.strokeStyle = main; c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath(); P.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.stroke();
+  P.forEach((p, i) => { const r = i === n - 1 ? 4.5 : 3; c.beginPath(); c.arc(p[0], p[1], r + 1.5, 0, 7); c.fillStyle = '#fff'; c.fill(); c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = main; c.fill(); });
+  T(c, s.pts[0].text, P[0][0] - 4, P[0][1] - 11, f(13, 700), INK); T(c, last.text, P[n - 1][0] + 10, P[n - 1][1] + 5, f(14, 900), INK);
+  // 月の見出し。同じ月に何回か測ったときは「月/日」。重なるところは省く
+  const ms = s.pts.map((p) => p.on.slice(0, 7)), dup = new Set(ms).size < n, lab = s.pts.map((p) => { const d = p.on.split('-'); return dup ? +d[1] + '/' + +d[2] : +d[1] + '月'; });
+  let prev = -99; P.forEach((p, i) => { if (i < n - 1 && (p[0] - prev < 34 || P[n - 1][0] - p[0] < 34) && i) return; T(c, lab[i], p[0], y + h - 9, f(11, 500), SUB, 'center'); prev = p[0]; });
+}
+function hexagon(c, cx, cy, r, sk, labels, main) {
+  const pt = (i, k) => [cx + Math.cos(-Math.PI / 2 + i * Math.PI / 3) * r * k, cy + Math.sin(-Math.PI / 2 + i * Math.PI / 3) * r * k];
+  const path = (ks) => { c.beginPath(); ks.forEach((k, i) => { const p = pt(i, k); if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); }); c.closePath(); };
+  for (let k = 1; k <= 5; k++) { path([0, 0, 0, 0, 0, 0].map(() => k / 5)); c.strokeStyle = RULE; c.lineWidth = 1; c.stroke(); }
+  path(sk.map((v) => v / 5)); c.save(); c.globalAlpha = .13; c.fillStyle = main; c.fill(); c.restore(); c.strokeStyle = main; c.lineWidth = 2; c.stroke();
+  labels.forEach((l, i) => { const p = pt(i, 1), al = i === 0 || i === 3 ? 'center' : i < 3 ? 'left' : 'right'; T(c, l + ' ' + sk[i], p[0] + (i === 0 || i === 3 ? 0 : i < 3 ? 7 : -7), p[1] + (i === 0 ? -9 : i === 3 ? 19 : i === 1 || i === 5 ? 0 : 9), f(12, 700), INK, al); });
+}
+// d: { season, team, name, no, sub, photo(Image), main（チームの色）, headline, series, measNote, years:[{season, g…}], skills, skLabels, quiz, asOf, comment, signer }
+export function drawGrowth(d) {
+  const [cv, c] = canvas(PW, PH, 2), main = d.main, X0 = 49, X1 = PW - 49, W = X1 - X0; R(c, 0, 0, PW, PH, '#fff');
+  const head = (text, note, x, y) => { T(c, text, x, y, f(16, 900), INK); const w = c.measureText(text).width; if (note) T(c, note, x + w + 10, y, f(12, 500), SUB); };
+  T(c, d.season + '年度 成長シート', X0, 60, f(17, 900), INK); T(c, d.team, X1, 60, f(13, 700), SUB, 'right', 380); R(c, X0, 73, W, 3, main);
+  // 写真・名前・一文
+  const px = X0, py = 90, pw = 104, ph = 124; c.save(); c.beginPath(); c.rect(px, py, pw, ph); c.clip(); R(c, px, py, pw, ph, SOFT);
+  if (d.photo) { const s = Math.max(pw / d.photo.width, ph / d.photo.height), w = d.photo.width * s, h = d.photo.height * s; c.drawImage(d.photo, px + (pw - w) / 2, py + (ph - h) * .3, w, h); }
+  else { c.translate(px, py); c.fillStyle = '#c9b699'; c.beginPath(); c.roundRect(33, 70, 38, 38, 18); c.fill(); c.fillStyle = main; c.fill(new Path2D('M27 82V74C27 58 38 49 52 49S76 58 76 72L89 77V82Z')); c.fill(new Path2D('M15 124C17 111 30 106 52 106S87 111 89 124Z')); }
+  c.restore();
+  const nx = px + pw + 20; T(c, String(d.no), nx, 140, f(31, 800, NUM), main); const nw = c.measureText(String(d.no)).width; T(c, d.name, nx + nw + 12, 140, f(36, 900), INK, 'left', X1 - nx - nw - 12);
+  T(c, d.sub, nx, 164, f(13, 700), SUB, 'left', X1 - nx); if (d.headline) T(c, d.headline, nx, 198, f(19, 900), INK, 'left', X1 - nx);
+  let y = 246;
+  // からだの成長
+  head('からだの成長', d.measNote, X0, y);
+  if (d.series.length) { const w = (W - 18) / 2, h = 140; d.series.forEach((s, i) => lineChart(c, s, X0 + (i % 2) * (w + 18), y + 13 + Math.floor(i / 2) * (h + 9), w, h, main)); y += 13 + Math.ceil(d.series.length / 2) * (h + 9) + 26; }
+  else { T(c, 'この年度の測定記録はありません。', X0, y + 28, f(12, 500), SUB); y += 66; }
+  // 試合の成績
+  head('試合の成績', '', X0, y); const cols = [230, 290, 350, 416, 476, 537, 616, 677, X1 - 6]; y += 30;
+  T(c, '年度', X0 + 6, y, f(11, 700), SUB); ['試合', '打数', '安打', '打率', '打点', '得点', '四死球', '三振', '盗塁'].forEach((s, i) => T(c, s, cols[i], y, f(11, 700), SUB, 'right')); y += 11;
+  d.years.forEach((r, i) => { const h = i ? 31 : 35; if (!i) R(c, X0, y, W, h, '#f4f2ea'); L(c, X0, y, X1, y, RULE); const fo = f(i ? 13 : 15, i ? 500 : 900), b = y + h / 2 + 5; T(c, r.season + '年度', X0 + 6, b, fo, INK); [r.g, r.ab, r.h, E.avg(r), r.rbi, r.run, r.bb, r.k, r.sb].forEach((v, j) => T(c, String(v), cols[j], b, fo, INK, 'right')); y += h; });
+  L(c, X0, y, X1, y, RULE); y += 34;
+  // スキル・野球のルール（あるものだけ）
+  if (d.skills || d.quiz) {
+    if (d.skills) { head('スキル', 'コーチの評価（5段階）' + (d.asOf ? '・' + d.asOf : ''), X0, y); hexagon(c, X0 + 166, y + 104, 57, d.skills, d.skLabels, main); }
+    if (d.quiz) {
+      const x = d.skills ? X0 + 360 : X0, w = X1 - x, q = d.quiz; head('野球のルール', 'クイズの進み具合' + (d.asOf ? '・' + d.asOf : ''), x, y);
+      T(c, String(q.done), x, y + 52, f(42, 800, NUM), INK); const bw = c.measureText(String(q.done)).width; T(c, '/ ' + q.total + '問をマスター', x + bw + 9, y + 51, f(13, 700), SUB);
+      R(c, x, y + 68, w, 10, SOFT); R(c, x, y + 68, w * Math.min(1, q.done / q.total), 10, main);
+      let ty = y + 105; if (q.best) { T(c, 'いちばん得意な分野は「' + q.best + '」です。', x, ty, f(13, 500), INK, 'left', w); ty += 21; } if (q.next) T(c, '次は「' + q.next + '」の問題に進みましょう。', x, ty, f(13, 500), INK, 'left', w);
+    }
+    y += d.skills ? 208 : 152;
+  }
+  // コーチからひとこと。残りの高さを使う（空なら手書き用の線）
+  const by = y - 12, bh = Math.min(PH - 62 - by, d.comment ? 250 : 440); c.strokeStyle = main; c.lineWidth = 1.2; c.strokeRect(X0, by, W, bh);
+  T(c, 'コーチからひとこと', X0 + 16, by + 28, f(15, 900), INK);
+  if (d.comment) {
+    const room = bh - 42 - (d.signer ? 30 : 10); let size = 15, ls; do { ls = wrap(c, d.comment, f(size, 700), W - 48); if (ls.length * size * 1.7 <= room) break; size -= .5; } while (size > 8);
+    ls.forEach((s, i) => T(c, s, X0 + 16, by + 57 + i * size * 1.7, f(size, 700), INK));
+  } else for (let ly = by + 66; ly < by + bh - (d.signer ? 34 : 12); ly += 32) L(c, X0 + 16, ly, X1 - 16, ly, RULE);
+  if (d.signer) T(c, d.signer, X1 - 16, by + bh - 14, f(13, 500), SUB, 'right');
+  T(c, d.made || '', X0, PH - 34, f(11, 500), SUB); T(c, 'TO-DA 投打', X1, PH - 34, f(11, 500), SUB, 'right');
+  return cv;
+}

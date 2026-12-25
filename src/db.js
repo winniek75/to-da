@@ -174,6 +174,9 @@ export async function loadStates(ids) {
 }
 // 卒団ブックの材料（ローマ字・メッセージ・大きい写真）。管理者・編集者だけが読み書きできる
 export async function bookGet(pid) { return q(sb.from('player_books').select('romaji,message,signer,photo,face').eq('player_id', pid).maybeSingle()); }
+// 成長シートのひとこと（選手・年度ごと。管理者・編集者だけ）
+export async function growthGet(pid, season) { return q(sb.from('player_growth').select('comment,signer').eq('player_id', pid).eq('season', season).maybeSingle()); }
+export async function growthSave(teamId, pid, season, row) { await q(sb.from('player_growth').upsert(Object.assign({ player_id: pid, season, team_id: teamId, updated_at: new Date().toISOString() }, row))); }
 export async function bookSave(teamId, pid, row) { await q(sb.from('player_books').upsert(Object.assign({ player_id: pid, team_id: teamId, updated_at: new Date().toISOString() }, row))); }
 export async function deleteGame(id) { await q(sb.from('games').delete().eq('id', id)); }
 

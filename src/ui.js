@@ -141,7 +141,7 @@ async function act(fn, okMsg) { // ボタンからの非同期処理の共通ラ
 /* ---------- 起動・チームの読み込み ---------- */
 export async function start(backend) {
   db = backend;
-  X2 = createExtras({ A, db, openSheet, sheetOpen, sheetKey: () => sheetKey, toast, esc, X, isEd, finals, render });
+  X2 = createExtras({ A, db, openSheet, sheetOpen, sheetKey: () => sheetKey, toast, esc, X, isEd, finals, render, years, seasonLine, SKL, QA_CAT, POSL });
   db.onAuth((ev, user) => {
     if (ev === 'SIGNED_OUT') { A.user = null; A.team = null; A.screen = 'auth'; E.setG(null); render(); }
     else if (ev === 'PASSWORD_RECOVERY' && A.authMode !== 'recover') { A.user = user; A.authMode = 'recover'; A.msg = ''; A.screen = 'auth'; render(); }
@@ -796,7 +796,7 @@ function radar(sk) {
 }
 function playerSheet(id) {
   const p = E.byId(id); if (!p) return; curCard = id; const ed = isEd(), ys = years(); if (ys.indexOf(cardYear) < 0) cardYear = ys[0]; const r = seasonLine(id, cardYear);
-  let h = '<h3>選手カード' + X + '</h3><div class="pl">' + av(p, 'lg') + '<div style="min-width:0"><h4>' + esc(p.name) + '</h4><p>背番号' + p.no + esc([' ', p.grade, p.bt].filter(Boolean).join('・').replace(' ・', '・')) + '</p>' + (ed ? '<label class="up">' + (p.photo ? '写真を変更' : '写真を入れる') + '<input type="file" accept="image/*" id="photo" data-pid="' + p.id + '"></label>' : '') + '</div></div>' + (ed ? '<button class="btn ghost" style="margin-top:14px" data-editplayer="' + p.id + '">この選手の情報を編集する<small style="display:block;font-weight:500;font-size:11px;color:var(--mute)">名前・背番号・学年・投打・守れるポジション・スキル・メモ</small></button><button class="btn ghost" data-x="book" data-xv="' + p.id + '">卒団ブックを作る ' + PAY('簡易版は無料') + '</button>' : '') +
+  let h = '<h3>選手カード' + X + '</h3><div class="pl">' + av(p, 'lg') + '<div style="min-width:0"><h4>' + esc(p.name) + '</h4><p>背番号' + p.no + esc([' ', p.grade, p.bt].filter(Boolean).join('・').replace(' ・', '・')) + '</p>' + (ed ? '<label class="up">' + (p.photo ? '写真を変更' : '写真を入れる') + '<input type="file" accept="image/*" id="photo" data-pid="' + p.id + '"></label>' : '') + '</div></div>' + (ed ? '<button class="btn ghost" style="margin-top:14px" data-editplayer="' + p.id + '">この選手の情報を編集する<small style="display:block;font-weight:500;font-size:11px;color:var(--mute)">名前・背番号・学年・投打・守れるポジション・スキル・メモ</small></button><button class="btn ghost" data-x="growth" data-xv="' + p.id + '">成長シートを作る ' + PAY() + '</button><button class="btn ghost" data-x="book" data-xv="' + p.id + '">卒団ブックを作る ' + PAY('簡易版は無料') + '</button>' : '') +
     '<div class="sl">守れるポジション（濃い色がメイン）</div><div class="tags">' + (p.pos.length ? p.pos.map((q, i) => '<span class="' + (i ? '' : 'm') + '">' + POSL[q] + '</span>').join('') : '<span>未登録</span>') + '</div>';
   const ots = otherTeams(p);
   if (ots.length && ed) h += '<div class="sl">ほかのチームにも登録</div><div class="tags">' + ots.map((x) => '<span>' + esc(x.team) + '・背番号' + x.no + '</span>').join('') + '</div><p class="hint" style="margin:6px 0 0">背番号・打順・試合の成績はチームごとに分かれます。</p>';

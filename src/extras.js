@@ -1,8 +1,9 @@
-// 試合まとめ・出場バランス・卒団ブックの画面
+// 試合まとめ・出場バランス・卒団ブック・成長シートの画面
 // 4月（2027年度）から有料になる部分には印を付ける。それまではすべて無料で使える（ここでは制限をかけない）
 import * as E from './engine.js';
 import * as M from './measure.js';
 import * as S from './story.js';
+import * as G from './growth.js';
 import { jpegPdf } from './pdf.js';
 import * as Art from './art.js';
 
@@ -11,7 +12,7 @@ const FAM = { full: 'フルネーム', family: '名字だけ', no: '背番号だ
 const NAMEKEY = { 1: '投手', 2: '捕手', 3: '一塁手', 4: '二塁手', 5: '三塁手', 6: '遊撃手', 7: '外野手', 8: '外野手', 9: '外野手' };
 
 export function createExtras(ctx) {
-  const { A, db, openSheet, sheetOpen, sheetKey, toast, esc, X, isEd, finals, render } = ctx;
+  const { A, db, openSheet, sheetOpen, sheetKey, toast, esc, X, isEd, finals, render, years, seasonLine, SKL, QA_CAT, POSL } = ctx;
   let cur = null; // 開いている画面の状態
   let U = { official: false, grade: '', tab: 'n' }; // 出場バランスの絞り込み
   let busy = false;
@@ -205,12 +206,66 @@ export function createExtras(ctx) {
   }
   const drop = () => { if (cur && cur.pages) cur.pages.forEach((u) => URL.revokeObjectURL(u)); };
 
+  /* ================= 成長シート ================= */
+  const nowSeason = () => E.seasonOf(M.ymd(new Date()));
+  async function openGrowth(pid, season) {
+    const p = E.byId(pid); if (!p) return; const y = season || nowSeason();
+    cur = { kind: 'growth', pid, season: y, years: [y], loading: true, comment: '', signer: '', saved: '', skill: !!(p.sk && p.sk.length === 6 && perm().skill), meas: [], pages: null, file: null, note: '' }; paintGrowth();
+    const me = cur;
+    try {
+      const [r, ms] = await Promise.all([db.growthGet(pid, y), db.measList(A.team.id)]); if (cur !== me) return;
+      if (r) { me.comment = r.comment || ''; me.signer = r.signer || ''; }
+      me.saved = growthKey(me); me.meas = ms; me.years = G.seasons(years(), ms, pid, nowSeason()); me.loading = false; paintGrowth();
+    } catch (e) { if (cur !== me) return; me.failed = true; me.note = e.message || '読み込めませんでした'; paintGrowth(); }
+  }
+  const growthKey = (c) => c.comment.trim() + '\n' + c.signer.trim();
+  async function saveGrowth(c) {
+    const k = growthKey(c); if (k === c.saved) return;
+    await db.growthSave(A.team.id, c.pid, c.season, { comment: c.comment.trim(), signer: c.signer.trim() }); c.saved = k;
+  }
+  function paintGrowth() {
+    const c = cur; if (!c || c.kind !== 'growth' || gone(c, 'xgrow')) return; const p = E.byId(c.pid);
+    if (c.failed) return openSheet('<h3>成長シート' + X + '</h3><div class="empty">' + esc(c.note) + '</div><button class="btn ghost" data-x="gyear" data-xv="' + c.season + '">もう一度読み込む</button>', 'xgrow' + c.pid);
+    if (c.loading) return openSheet('<h3>成長シート' + X + '</h3><div class="empty">読み込み中…</div>', 'xgrow' + c.pid);
+    if (c.pages) return openSheet('<h3>成長シート' + X + '</h3><img class="shot" src="' + c.pages[0] + '" alt="' + esc(p.name) + 'さんの成長シート">' + outButtons(c.file, 'PDF') + '<p class="hint">A4・1枚で印刷できます。</p><button class="btn ghost" data-x="growback">内容を直す</button>', 'xgrowv' + c.pid);
+    openSheet('<h3>成長シート' + X + '</h3><p class="hint" style="margin:0 0 6px"><b>' + esc(p.name) + '</b>（背番号' + esc(p.no) + '）の1年の成長を、A4・1枚のPDFにします。測定・成績・クイズの記録は自動で入ります。 ' + PAY() + '</p>' +
+      (c.years.length > 1 ? '<div class="sl">年度</div>' + chips('gyear', c.years.map((y) => [y, y + '年度']), c.season) : '') +
+      '<label class="fld2">コーチからひとこと（なくてもOK）<textarea data-xf="comment" maxlength="200" placeholder="例：冬の素振りの成果が、打球の強さに出ています。">' + esc(c.comment) + '</textarea></label><p class="hint" style="margin:4px 0 0">空のままなら、手書き用の線が入ります。</p>' +
+      '<label class="fld2">名前<input data-xf="signer" maxlength="30" value="' + esc(c.signer) + '" placeholder="例：監督　山本"></label>' +
+      (p.sk && p.sk.length === 6 ? '<label class="agree" style="margin-top:14px"><input type="checkbox" data-xf="skill"' + (c.skill ? ' checked' : '') + '>スキル（コーチの5段階評価）をのせる</label>' + (perm().skill ? '' : '<p class="hint" style="margin:-4px 0 0">このチームは、スキル評価を保護者に見せない設定です。</p>') : '') +
+      colorChips() + '<button class="btn" data-x="makegrow">成長シートを作る</button><p class="hint" style="margin:4px 0 0">コーチメモと、ほかの選手との比較は入りません。</p>', 'xgrow' + c.pid);
+  }
+  async function makeGrowth() {
+    const me = cur; if (busy) return; busy = true;
+    try {
+      toast('作っています…（少しお待ちください）'); await saveGrowth(me);
+      const p = E.byId(me.pid), now = nowSeason(), past = me.season !== now, d = new Date();
+      const qa = await db.qaProgress(A.team.id), row = qa.rows.find((r) => r.player_id === me.pid);
+      const series = G.series(me.meas, me.pid, me.season, 4), a = seasonLine(me.pid, me.season), b = seasonLine(me.pid, me.season - 1);
+      const data = {
+        season: me.season, team: A.team.name, name: p.name, no: p.no, main: Art.colorOf(colorKey()).ink,
+        sub: [G.gradeAt(p.grade, now, me.season), p.bt, p.pos[0] ? POSL[p.pos[0]] : ''].filter(Boolean).join('・'),
+        headline: G.headline(series, a, b), series, measNote: G.measNote(series),
+        years: [Object.assign({ season: me.season }, a)].concat(b.g ? [Object.assign({ season: me.season - 1 }, b)] : []),
+        skills: me.skill && p.sk && p.sk.length === 6 ? p.sk : null, skLabels: SKL, quiz: G.quiz(row && row.data && row.data.sum, QA_CAT),
+        asOf: past ? d.getFullYear() + '年' + (d.getMonth() + 1) + '月の時点' : '', comment: me.comment.trim(), signer: me.signer.trim(),
+        made: d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日に作成',
+      };
+      await Art.loadFonts(JSON.stringify(data) + '成長シートからだ成績四死球振得点学年問マスター');
+      if (p.photo) data.photo = await Art.loadImage(p.photo);
+      const cv = Art.drawGrowth(data), blob = await Art.toBlob(cv, 'image/jpeg', .92), page = { bytes: new Uint8Array(await blob.arrayBuffer()), w: cv.width, h: cv.height };
+      if (cur !== me) return;
+      me.pages = [URL.createObjectURL(blob)]; me.file = new File([jpegPdf([page])], safe('成長シート_' + me.season + '年度_' + p.name) + '.pdf', { type: 'application/pdf' }); paintGrowth();
+    } catch (e) { toast(e.message || '作れませんでした'); }
+    finally { busy = false; }
+  }
+
   /* ---------- チームカラー・名前の出し方（メニューから） ---------- */
   function openStyle() {
     cur = { kind: 'style' };
-    openSheet('<h3>チームカラーと名前の出し方' + X + '</h3><p class="hint" style="margin:0">試合まとめの画像と、卒団ブックに使います。</p>' + colorChips() + '<div class="sl">試合まとめの選手の名前</div>' + chips('sname', Object.entries(FAM), nameMode()), 'xstyle');
+    openSheet('<h3>チームカラーと名前の出し方' + X + '</h3><p class="hint" style="margin:0">試合まとめの画像、成長シート、卒団ブックに使います。</p>' + colorChips() + '<div class="sl">試合まとめの選手の名前</div>' + chips('sname', Object.entries(FAM), nameMode()), 'xstyle');
   }
-  const repaint = () => { if (!cur) return; if (cur.kind === 'sum') paintSum(); else if (cur.kind === 'book') paintBook(); else openStyle(); };
+  const repaint = () => { if (!cur) return; if (cur.kind === 'sum') paintSum(); else if (cur.kind === 'book') paintBook(); else if (cur.kind === 'growth') paintGrowth(); else openStyle(); };
 
   /* ---------- 操作 ---------- */
   document.addEventListener('click', (e) => {
@@ -218,6 +273,10 @@ export function createExtras(ctx) {
     const a = t.dataset.x, v = t.dataset.xv, c = cur;
     if (a === 'summary') openSummary(v);
     else if (a === 'book') openBook(v);
+    else if (a === 'growth') openGrowth(v);
+    else if (a === 'gyear') { if (+v === c.season && !c.failed) return; (c.failed ? Promise.resolve() : saveGrowth(c)).then(() => { if (cur === c) openGrowth(c.pid, +v); }, (err) => toast(err.message || '保存できませんでした')); }
+    else if (a === 'makegrow') makeGrowth();
+    else if (a === 'growback') { drop(); c.pages = null; paintGrowth(); }
     else if (a === 'style') openStyle();
     else if (a === 'official') { U.official = !U.official; render(); }
     else if (a === 'grade') { U.grade = U.grade === v ? '' : v; render(); }
@@ -238,7 +297,7 @@ export function createExtras(ctx) {
   });
   document.addEventListener('input', (e) => {
     const k = e.target.dataset && e.target.dataset.xf; if (!k || !cur) return;
-    if (k === 'agree') cur.agree = e.target.checked; else if (k === 'zoom') { cur.face.z = +e.target.value; drawCrop(); } else cur[k] = e.target.value;
+    if (k === 'agree' || k === 'skill') cur[k] = e.target.checked; else if (k === 'zoom') { cur.face.z = +e.target.value; drawCrop(); } else cur[k] = e.target.value;
   });
   document.addEventListener('change', (e) => {
     if (e.target.id !== 'xphoto' || !e.target.files[0] || !isEd() || !cur) return;
