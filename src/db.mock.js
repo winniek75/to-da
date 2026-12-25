@@ -40,6 +40,10 @@ export async function createGame(tid, meta, state, lineup) { const g = Object.as
 export async function saveGame(game, state, lines, patch) { const g = T.games.find((x) => x.id === game.id); Object.assign(g, clone(patch)); T.states[g.id].state = clone(state); T.lines = T.lines.filter((l) => l.game_id !== g.id); const rows = lines.map((l) => Object.assign({ game_id: g.id, team_id: g.team_id, season: g.season }, l)); T.lines.push(...clone(rows)); return { game: clone(g), lines: rows }; }
 export async function updateGame(game, patch) { const g = T.games.find((x) => x.id === game.id); Object.assign(g, clone(patch)); if (patch.season != null) T.lines.forEach((l) => { if (l.game_id === g.id) l.season = patch.season; }); return clone(g); }
 export async function loadState(gid) { return T.states[gid] ? clone(T.states[gid]) : null; }
+export async function loadStates(ids) { const out = {}; ids.forEach((id) => { if (T.states[id]) out[id] = clone(T.states[id]); }); return out; }
+const BOOKS = {};
+export async function bookGet(pid) { return BOOKS[pid] ? clone(BOOKS[pid]) : null; }
+export async function bookSave(tid, pid, row) { BOOKS[pid] = clone(row); }
 export async function deleteGame(gid) { T.games = T.games.filter((g) => g.id !== gid); T.lines = T.lines.filter((l) => l.game_id !== gid); }
 export async function createInvite(tid, inv) { const r = { code: 'CODE' + id().toUpperCase() + 'XYZ', team_id: tid, role: inv.role, player_id: inv.player_id || null, label: inv.label || '' }; T.invites.push(r); return clone(r); }
 export async function deleteInvite(code) { T.invites = T.invites.filter((x) => x.code !== code); }

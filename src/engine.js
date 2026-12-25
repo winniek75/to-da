@@ -253,7 +253,7 @@ export function runnerBack(b) {
 // 選手交代・守備変更の記録
 export function recordSub(ev) {
   if (!G) return; if (!G.subs) G.subs = [];
-  const e = Object.assign({ inn: G.inn, half: G.half }, ev); G.subs.push(e);
+  const e = Object.assign({ inn: G.inn, half: G.half, n: G.pa.length }, ev); G.subs.push(e); // n：その時点までの打席の数（出場の集計に使う）
   G.log.unshift([innLabel(), subText(e)]);
 }
 export const ROLE = { PH: '代打', PR: '代走' };
