@@ -167,6 +167,14 @@ export async function updateGame(game, patch) {
   return g;
 }
 export async function loadState(gameId) { return q(sb.from('game_states').select('state,lineup').eq('game_id', gameId).maybeSingle()); }
+export async function loadStates(ids) {
+  const out = {};
+  for (let i = 0; i < ids.length; i += 40) (await q(sb.from('game_states').select('game_id,state,lineup').in('game_id', ids.slice(i, i + 40)))).forEach((r) => { out[r.game_id] = { state: r.state, lineup: r.lineup }; });
+  return out;
+}
+// 卒団ブックの材料（ローマ字・メッセージ・大きい写真）。管理者・編集者だけが読み書きできる
+export async function bookGet(pid) { return q(sb.from('player_books').select('romaji,message,signer,photo,face').eq('player_id', pid).maybeSingle()); }
+export async function bookSave(teamId, pid, row) { await q(sb.from('player_books').upsert(Object.assign({ player_id: pid, team_id: teamId, updated_at: new Date().toISOString() }, row))); }
 export async function deleteGame(id) { await q(sb.from('games').delete().eq('id', id)); }
 
 function newCode() {

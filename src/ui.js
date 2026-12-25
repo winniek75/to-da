@@ -3,6 +3,7 @@ import * as E from './engine.js';
 import { POS, POSL, BT, CODE, WHY, PIT, HITN } from './engine.js';
 import * as M from './measure.js';
 import qrcode from 'qrcode-generator';
+import { createExtras, PAY } from './extras.js';
 
 /* ---------- 招待リンク（?join=コード） ----------
    招待リンクやQRから開かれたら、登録・ログインのあとは「招待コードで参加する」だけを出し、コードも入れておく。
@@ -19,7 +20,7 @@ const invCode = () => (INV === '-' ? '' : INV);
 function setInv(c) { INV = c || ''; try { if (INV) localStorage.setItem('toda:invite', INV); else localStorage.removeItem('toda:invite'); } catch (_) { /* 無視 */ } }
 setInv(INV);
 
-let db;
+let db, X2; // X2：試合まとめ・出場バランス・卒団ブック
 const A = { screen: 'loading', user: null, teams: [], team: null, role: 'viewer', me: null, preview: false, members: [], invites: [], games: [], lines: [], states: {}, live: null, saving: 'ok', authMode: INV_FROM_URL ? 'up' : 'in', msg: '', msgOk: false, busy: false };
 let qa = null; // Q&A の学習記録（成績 → ルール学習）。null=未読み込み
 let XL = []; // ほかのチームにいる同じ選手（複数チーム）
@@ -140,6 +141,7 @@ async function act(fn, okMsg) { // ボタンからの非同期処理の共通ラ
 /* ---------- 起動・チームの読み込み ---------- */
 export async function start(backend) {
   db = backend;
+  X2 = createExtras({ A, db, openSheet, sheetOpen, sheetKey: () => sheetKey, toast, esc, X, isEd, finals, render });
   db.onAuth((ev, user) => {
     if (ev === 'SIGNED_OUT') { A.user = null; A.team = null; A.screen = 'auth'; E.setG(null); render(); }
     else if (ev === 'PASSWORD_RECOVERY' && A.authMode !== 'recover') { A.user = user; A.authMode = 'recover'; A.msg = ''; A.screen = 'auth'; render(); }
@@ -258,7 +260,7 @@ function vOnboard() {
   const create = (A.made || 0) >= db.TEAM_MAX
     ? '<div class="or"' + top + '>新しいチームを作る</div><p class="hint" style="margin:0">1つのアカウントで作れるチームは' + db.TEAM_MAX + 'つまでです（作成済み：' + A.made + 'つ）。3つ目からは、別のアカウントで作ってください。招待コードでの参加は、いくつでもできます。</p>'
     : '<form data-form="newteam"><div class="or"' + top + '>新しいチームを作る</div><label class="fld2">チーム名<input id="f-team" maxlength="60" required placeholder="例：〇〇ファルコンズ"></label>' +
-    '<label class="chk"><input type="checkbox" id="f-sample">サンプル選手12人を入れて試す（あとで消せます）</label><button class="btn" type="submit"' + dis + '>チームを作る</button><p class="hint">1つのアカウントで作れるチームは' + db.TEAM_MAX + 'つまでです（高学年・低学年など）。</p></form>';
+    '<label class="chk"><input type="checkbox" id="f-sample">サンプル選手12人を入れて試す（あとで消せます）</label><button class="btn" type="submit"' + dis + '>チームを作る</button><p class="hint">1つのアカウントで作れるチームは' + db.TEAM_MAX + 'つまでです（高学年・低学年など）。2つ目のチームは ' + PAY() + '</p></form>';
   const msg = A.msg ? '<div class="msg">' + esc(A.msg) + '</div>' : '';
   const foot = A.team ? '<button class="lnk" data-backapp>もどる</button>' : '<button class="lnk" data-logout>ログアウト</button>';
   const box = (sub, body) => '<div class="center"><div class="box"><h1>TO-DA<small>' + sub + '</small></h1>' + body + '<p class="legal">はじめての方は ' + GUIDE_A + ' をご覧ください</p></div></div>';
@@ -502,7 +504,7 @@ function pitchSection(g, team, names, live) {
       '<tr><td>累計</td>' + cums.map((v) => '<td' + (team === 1 && v != null && v >= LIMIT ? ' style="color:var(--red);font-weight:800"' : '') + '>' + (v == null ? '' : v) + '</td>').join('') + '<td class="tt"></td></tr>' +
       rowOf('ストライク', (c) => c.s) + rowOf('ボール', (c) => c.b) + rowOf('空振り', (c) => c.sw) + rowOf('ストライク率', (c) => pctOf(E.pitchRates(c).strike)) + rowOf('ボール率', (c) => pctOf(E.pitchRates(c).ball)) + rowOf('空振り率', (c) => pctOf(E.pitchRates(c).swing)) + rowOf('打者', (c) => c.bf) + rowOf('被安打', (c) => c.h) + rowOf('奪三振', (c) => c.k) + rowOf('与四死球', (c) => c.bb) + rowOf('失点', (c) => c.r) + rowOf('自責点', (c) => c.er) + rowOf('投球回', (c) => E.ipText(c.o)) + '</table></div>';
   });
-  return h + '<p class="hint">ファウルと打った球はストライクに数えています。' + RATE_NOTE + '失点は、その投手が出した走者が生還した数です。' + ERA_NOTE() + (team === 1 ? '累計が目安の' + LIMIT + '球以上になると赤で表示します。' : '') + '</p>';
+  return h + '<p class="hint">ストライク率・空振り率などの投手の分析は ' + PAY() + '（球数はずっと無料です）</p><p class="hint">ファウルと打った球はストライクに数えています。' + RATE_NOTE + '失点は、その投手が出した走者が生還した数です。' + ERA_NOTE() + (team === 1 ? '累計が目安の' + LIMIT + '球以上になると赤で表示します。' : '') + '</p>';
 }
 // 失点の内訳：1点ごとに、自責点かどうかと理由を出す（編集者はここから直せる）
 function runSection(g, team) {
@@ -560,7 +562,7 @@ function vBook() {
   const sl = (g.subs || []); if (sl.length) h += '<h2>選手交代・守備変更<small>' + sl.length + '件</small></h2><ul class="log">' + sl.map((e) => '<li><span>' + e.inn + '回' + (e.half ? '裏' : '表') + '</span>' + esc(E.subText(e)) + '</li>').join('') + '</ul>';
   h += pitchSection(g, t, names, c.live) + runSection(g, t);
   const delBtn = isEd() ? '<button class="btn ghost" data-editgame="' + c.meta.id + '">試合の情報を直す（相手・日付・大会名・会場）</button><button class="btn ghost del" data-delgame="' + c.meta.id + '">この試合を削除する</button>' : '';
-  return h + '<div class="legend"><span>' + mk('B') + 'ボール</span><span>' + mk('C') + '見逃し</span><span>' + mk('S') + '空振り</span><span>' + mk('F') + 'ファウル</span><span>' + mk('X') + '打った</span><span>ゴ6-3＝ショートゴロ</span><span>直7＝レフトへのライナー</span><span>盗・暴・逸・ボ＝進塁の理由</span><span>Ⅰ Ⅱ Ⅲ＝アウトの順</span><span>右下の ⁄⁄ ＝その回の最後の打者</span><span>赤＝ヒットと得点</span><span>ひし形の中の●＝自責点</span><span>○＝自責点ではない得点</span></div>' + delBtn;
+  return h + (isEd() && !c.live ? '<button class="btn" data-x="summary" data-xv="' + c.meta.id + '">試合まとめの画像を作る（LINEで送れます）</button>' : '') + '<div class="legend"><span>' + mk('B') + 'ボール</span><span>' + mk('C') + '見逃し</span><span>' + mk('S') + '空振り</span><span>' + mk('F') + 'ファウル</span><span>' + mk('X') + '打った</span><span>ゴ6-3＝ショートゴロ</span><span>直7＝レフトへのライナー</span><span>盗・暴・逸・ボ＝進塁の理由</span><span>Ⅰ Ⅱ Ⅲ＝アウトの順</span><span>右下の ⁄⁄ ＝その回の最後の打者</span><span>赤＝ヒットと得点</span><span>ひし形の中の●＝自責点</span><span>○＝自責点ではない得点</span></div>' + delBtn;
 }
 function cellSheet(k) {
   const c = bookCtx(); if (!c || !c.g) return; const x = c.g.pa[k]; let b = 0, s = 0, ex = '';
@@ -642,13 +644,14 @@ function vStats() {
   if (noStats && !seeMeas()) return locked('成績');
   const ys = years(); if (ys.indexOf(YEAR) < 0) YEAR = ys[0];
   const hasLive = A.live && E.G && A.live.season === YEAR && seeLive();
-  const subs = noStats ? [] : [['season', '個人成績'], ['games', '試合ごと']]; if (hasLive && !noStats) subs.push(['live', '記録中の試合']); if (seeMeas()) subs.push(['meas', '測定記録']); if (isEd()) subs.push(['qa', 'ルール学習']);
-  if (statSub === 'live' && !hasLive || statSub === 'qa' && !isEd() || statSub === 'meas' && !seeMeas()) statSub = 'season';
+  const subs = noStats ? [] : [['season', '個人成績'], ['games', '試合ごと']]; if (hasLive && !noStats) subs.push(['live', '記録中の試合']); if (seeMeas()) subs.push(['meas', '測定記録']); if (isEd() && !noStats) subs.push(['usage', '出場バランス']); if (isEd()) subs.push(['qa', 'ルール学習']);
+  if (statSub === 'usage' && !isEd() || statSub === 'live' && !hasLive || statSub === 'qa' && !isEd() || statSub === 'meas' && !seeMeas()) statSub = 'season';
   if (noStats) statSub = 'meas';
   if (statSub === 'meas') return '<div class="bar2"><div class="seg">' + subs.map((x) => '<button data-sub="' + x[0] + '" aria-pressed="' + (statSub === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' + (noStats ? '<p class="hint">個人成績は、編集者の設定により閲覧アカウントには公開されていません。</p>' : '') + vMeas();
   if (statSub === 'qa') return '<div class="bar2"><div class="seg">' + subs.map((x) => '<button data-sub="' + x[0] + '" aria-pressed="' + (statSub === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' + vQa();
   let h = '<div class="bar2"><div class="seg">' + ys.map((y) => '<button data-year="' + y + '" aria-pressed="' + (YEAR === y) + '">' + y + '年度</button>').join('') + '</div><div class="seg">' + subs.map((x) => '<button data-sub="' + x[0] + '" aria-pressed="' + (statSub === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>';
   if (statSub === 'live') return h + vLive();
+  if (statSub === 'usage') return h + X2.vUsage(YEAR);
   if (statSub === 'games') {
     const gs = finals().filter((g) => g.season === YEAR); let w = 0, l = 0; gs.forEach((g) => { if (g.us > g.them) w++; else if (g.us < g.them) l++; });
     h += '<h2>' + YEAR + '年度の試合<small>' + gs.length + '試合　' + w + '勝' + l + '敗' + (gs.length - w - l) + '分・押すとその試合の成績</small></h2><div class="glist">';
@@ -656,7 +659,7 @@ function vStats() {
     if (!gs.length && !hasLive) return h + '</div><div class="empty">この年度の試合はまだありません。</div>';
     return h + gs.map((g) => gRow(g, 'data-game="' + g.id + '"')).join('') + '</div>';
   }
-  h += '<h2>' + YEAR + '年度の個人成績<small>' + (hasLive ? '記録中の試合を含む・' : '') + '名前を押すと試合ごとの内訳</small></h2>';
+  h += '<h2>' + YEAR + '年度の個人成績<small>' + (hasLive ? '記録中の試合を含む・' : '') + '名前を押すと試合ごとの内訳</small></h2><p class="hint" style="margin:0 0 8px">今年度の成績はずっと無料です。過去の年度の成績と年度の比較は ' + PAY() + '</p>';
   if (!isEd() && PERM().stats === 'self') { const me = E.byId(meId()); h += '<p class="hint" style="margin:0 0 8px">' + (me ? 'この閲覧アカウントは ' + esc(me.name) + ' さんの成績だけ見られます。' : 'このアカウントは選手とひも付いていません。編集者に、お子さんとのひも付けを依頼してください。') + '</p>'; }
   const ps = E.PLAYERS.filter((p) => can(p.id));
   if (!E.PLAYERS.length) return h + '<div class="empty">選手がまだ登録されていません。</div>';
@@ -677,7 +680,7 @@ function vPitchStats() {
   if (isEd()) h += '<div class="sl">防御率の計算</div><div class="seg">' + [5, 6, 7, 9].map((n) => '<button data-era="' + n + '" aria-pressed="' + (eraN() === n) + '">' + n + '回</button>').join('') + '</div><p class="hint">チームの試合の回数に合わせて選びます。</p>';
   h += '<div class="tw"><table class="st"><tr><th>投手</th><th>登板</th><th>防御率</th><th>投球回</th><th>失点</th><th>自責点</th><th>球数</th><th>ストライク率</th><th>ボール率</th><th>空振り率</th><th>打者</th><th>被安打</th><th>奪三振</th><th>与四死球</th></tr>' +
     order.map((n) => { const t = by[n], r = E.pitchRates(t); return '<tr><td>' + esc(n) + '</td><td>' + t.g + '</td><td><b>' + eraOf(t) + '</b></td><td>' + E.ipText(t.o) + '</td><td>' + t.r + '</td><td>' + t.er + '</td><td>' + t.p + '</td><td>' + pctOf(r.strike) + '</td><td>' + pctOf(r.ball) + '</td><td>' + pctOf(r.swing) + '</td><td>' + t.bf + '</td><td>' + t.h + '</td><td>' + t.k + '</td><td>' + t.bb + '</td></tr>'; }).join('') + '</table></div>';
-  return h + '<p class="hint">ファウルと打った球はストライクに数えています。' + RATE_NOTE + ERA_NOTE() + '投手は名前ごとにまとめています。以前の試合の自責点は、残っている記録からの見積もりです。</p>';
+  return h + '<p class="hint">ファウルと打った球はストライクに数えています。' + RATE_NOTE + ERA_NOTE() + '投手は名前ごとにまとめています。</p><p class="hint">ストライク率・空振り率などの投手の分析は ' + PAY() + '（球数はずっと無料です）以前の試合の自責点は、残っている記録からの見積もりです。</p>';
 }
 // 大会名・会場の表示
 const metaNote = (g) => (g.tournament || g.venue ? '<p class="hint" style="margin:8px 0 0">' + (g.tournament ? '🏆 ' + esc(g.tournament) : '') + (g.tournament && g.venue ? '　' : '') + (g.venue ? '📍 ' + esc(g.venue) : '') + '</p>' : '');
@@ -688,6 +691,7 @@ function gameSheet(id, confirmDel) {
   const pk = Object.keys(g.pitch || {});
   h += '</table></div>' + (pk.length ? '<div class="sl">投手の球数</div><div class="kv" style="grid-template-columns:repeat(' + Math.min(4, pk.length) + ',1fr)">' + pk.map((n) => '<div><b>' + g.pitch[n] + '</b><small>' + esc(n) + '</small></div>').join('') + '</div>' : '') +
     (seeLive() ? '<div class="tools"><button data-openbook="' + g.id + '">この試合のスコアブックを開く</button></div>' : '');
+  if (isEd() && g.status === 'final') h += '<button class="btn" data-x="summary" data-xv="' + g.id + '">試合まとめの画像を作る</button>';
   if (isEd()) h += '<button class="btn ghost" data-editgame="' + g.id + '">試合の情報を直す（相手・日付・大会名・会場）</button><button class="btn ghost del" data-delgame="' + g.id + '">この試合を削除する</button>';
   openSheet(h, 'game' + id);
 }
@@ -792,7 +796,7 @@ function radar(sk) {
 }
 function playerSheet(id) {
   const p = E.byId(id); if (!p) return; curCard = id; const ed = isEd(), ys = years(); if (ys.indexOf(cardYear) < 0) cardYear = ys[0]; const r = seasonLine(id, cardYear);
-  let h = '<h3>選手カード' + X + '</h3><div class="pl">' + av(p, 'lg') + '<div style="min-width:0"><h4>' + esc(p.name) + '</h4><p>背番号' + p.no + esc([' ', p.grade, p.bt].filter(Boolean).join('・').replace(' ・', '・')) + '</p>' + (ed ? '<label class="up">' + (p.photo ? '写真を変更' : '写真を入れる') + '<input type="file" accept="image/*" id="photo" data-pid="' + p.id + '"></label>' : '') + '</div></div>' + (ed ? '<button class="btn ghost" style="margin-top:14px" data-editplayer="' + p.id + '">この選手の情報を編集する<small style="display:block;font-weight:500;font-size:11px;color:var(--mute)">名前・背番号・学年・投打・守れるポジション・スキル・メモ</small></button>' : '') +
+  let h = '<h3>選手カード' + X + '</h3><div class="pl">' + av(p, 'lg') + '<div style="min-width:0"><h4>' + esc(p.name) + '</h4><p>背番号' + p.no + esc([' ', p.grade, p.bt].filter(Boolean).join('・').replace(' ・', '・')) + '</p>' + (ed ? '<label class="up">' + (p.photo ? '写真を変更' : '写真を入れる') + '<input type="file" accept="image/*" id="photo" data-pid="' + p.id + '"></label>' : '') + '</div></div>' + (ed ? '<button class="btn ghost" style="margin-top:14px" data-editplayer="' + p.id + '">この選手の情報を編集する<small style="display:block;font-weight:500;font-size:11px;color:var(--mute)">名前・背番号・学年・投打・守れるポジション・スキル・メモ</small></button><button class="btn ghost" data-x="book" data-xv="' + p.id + '">卒団ブックを作る ' + PAY('簡易版は無料') + '</button>' : '') +
     '<div class="sl">守れるポジション（濃い色がメイン）</div><div class="tags">' + (p.pos.length ? p.pos.map((q, i) => '<span class="' + (i ? '' : 'm') + '">' + POSL[q] + '</span>').join('') : '<span>未登録</span>') + '</div>';
   const ots = otherTeams(p);
   if (ots.length && ed) h += '<div class="sl">ほかのチームにも登録</div><div class="tags">' + ots.map((x) => '<span>' + esc(x.team) + '・背番号' + x.no + '</span>').join('') + '</div><p class="hint" style="margin:6px 0 0">背番号・打順・試合の成績はチームごとに分かれます。</p>';
@@ -930,6 +934,7 @@ function menuSheet() {
   A.teams.forEach((m) => { h += '<button class="rrow" data-team-open="' + m.team.id + '"><span class="info"><b>' + esc(m.team.name) + '</b><small>' + ROLE_L[m.role] + (m.sibling ? '（同じクラブのチーム）' : '') + (m.team.id === A.team.id ? '・表示中' : '') + '</small></span></button>'; });
   h += '<div class="tools"><button data-onboard>' + (viewerOnly() ? 'ほかのチームに参加する' : 'チームを作る・参加する') + '</button></div><p class="hint" style="margin:6px 0 0">高学年・低学年などは、チームを分けて作ると、名簿・試合・成績・保護者の閲覧が混ざりません。同じ選手は「＋ ほかのチームから」で両方に入れられます。</p>';
   if (A.role === 'admin') { if (!form || form.kind !== 'team') form = { kind: 'team', name: A.team.name }; h += '<div class="sl">チーム名の変更</div><label class="fld2"><input data-f="name" maxlength="60" value="' + esc(form.name) + '"></label><button class="btn ghost" data-renameteam>チーム名を保存</button>'; }
+  if (isEd()) h += '<div class="sl">画像・冊子</div><button class="btn ghost" data-x="style">チームカラーと名前の出し方</button>';
   h += '<div class="sl">あそんで学ぶ</div>' + qaCard();
   if (A.op) h += '<div class="sl">運営</div><div class="tools"><button data-ops>運営ダッシュボード</button></div><p class="hint" style="margin:6px 0 0">このボタンは運営のアカウントにだけ出ています。</p>';
   h += '<div class="sl">このアプリについて</div><div class="mlinks">' + TERMS_A + PRIVACY_A + '<a href="mailto:' + CONTACT + '">お問い合わせ（' + CONTACT + '）</a></div>';
@@ -1061,7 +1066,7 @@ const diffTag = (ev, d) => (!d ? '<span class="mtag">初</span>' : d.same ? '<sp
 function vMeas() {
   if (!seeMeas()) return locked('測定記録');
   if (!ms) loadMeas();
-  let h = '<h2>測定記録<small>50m走・遠投・球速など。自己ベストを更新すると🏆がつきます</small></h2>';
+  let h = '<h2>測定記録<small>50m走・遠投・球速など。自己ベストを更新すると🏆がつきます</small></h2><p class="hint" style="margin:0 0 8px">50m走と遠投（直近3か月）はずっと無料です。ほかの種目とすべての記録のグラフは ' + PAY() + '</p>';
   if (isEd()) h += '<button class="btn" data-msbulk style="margin-top:4px">測定会の記録をまとめて入力</button>';
   if (ms && ms.err) return h + '<div class="empty">' + esc(ms.err) + '<br><button class="lnk" data-msreload>もう一度読み込む</button></div>';
   if (!ms || !ms.rows) return h + '<div class="empty">読み込み中…</div>';
@@ -1374,6 +1379,7 @@ document.addEventListener('click', (e) => {
         if (prev) { try { const ps = A.states[prev.id] || await db.loadState(prev.id); if (ps && ps.state && ps.state.opl) { opl = ps.state.opl.map((o) => ({ n: o.n || '', no: o.no || '', pos: o.pos || 0 })); opP = opP || ps.state.opP || ''; opb = (ps.state.opb || []).map((o) => ({ n: o.n || '', no: o.no || '' })); } } catch (_) { /* 引き継げなくても開始はできる */ } }
       }
       const st = E.newGame({ opp: oppN, first: f.first, opl, opP, opb }); boardTeam = 1;
+      st.start = JSON.parse(JSON.stringify(E.LINEUP)); // 先発（出場バランス・試合まとめで使う）
       const meta = { season: E.seasonOf(date), played_on: date, opponent: (f.opp || '').trim(), kind: f.type, first: f.first }, tour = (f.tour || '').trim(), venue = (f.venue || '').trim();
       if (tour) meta.tournament = tour; if (venue) meta.venue = venue; // 空なら送らない（項目が追加される前のデータベースでも試合を始められるように）
       const row = await db.createGame(A.team.id, meta, st, E.LINEUP);

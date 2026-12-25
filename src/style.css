@@ -398,3 +398,20 @@ h3.sub{font-size:14px;margin:18px 0 8px}h3.sub small{font-size:11px;color:var(--
 .seat.mv select{border-color:var(--red);color:var(--red)}
 .seat.mv .info small{color:var(--red);font-weight:700}
 .seat.fo{outline:2px solid var(--ink);outline-offset:-2px}
+
+/* 試合まとめ・出場バランス・卒団ブック */
+.pay{display:inline-block;border:1px solid var(--red);color:var(--red);border-radius:3px;padding:0 5px;font-size:10px;font-weight:700;line-height:1.6;white-space:nowrap;vertical-align:1px}
+.shot{display:block;width:100%;height:auto;border:1px solid var(--line);margin:0 0 10px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid var(--line);margin-right:5px;vertical-align:-1px}
+#xcrop{display:block;width:min(100%,300px);height:auto;margin:0 auto;touch-action:none;cursor:grab;border-radius:4px}
+.agree{display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0 10px}
+.utab{margin:12px 0 0;width:max-content}
+.flag{border-left:3px solid var(--red);padding:2px 0 2px 10px;margin:10px 0;font-size:13px;font-weight:700}
+.urow{border-top:1px solid var(--line);padding:10px 0}
+.uh{display:flex;align-items:baseline;gap:10px}.uh>b{min-width:20px;color:var(--field);font-size:16px}.uh span{font-weight:900}.uh small{font-weight:500;font-size:11px;color:var(--mute);margin-left:6px}
+.uh em{margin-left:auto;font-style:normal;font-size:12px;white-space:nowrap}.uh em b{font-size:22px;margin-right:2px}
+.ubar{height:8px;background:var(--soft);margin:5px 0 4px}.ubar i{display:block;height:100%;background:var(--field)}
+.urow p{margin:0;font-size:12px;color:var(--mute)}
+.umap td{text-align:center;min-width:26px}.umap td:first-child{text-align:left;white-space:nowrap}
+.bar2 .seg{max-width:100%;overflow-x:auto}
+.bar2 .seg button{white-space:nowrap;padding-left:7px;padding-right:7px;font-size:12px}
