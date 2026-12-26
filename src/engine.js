@@ -152,6 +152,7 @@ export function desc(x) {
   else if (x.code === 'K') s = '三振（' + (x.kk === 'C' ? '見逃し' : '空振り') + '）';
   else s = CODE[x.code][1] + (x.bt && !BUNT[x.code] && x.code !== 'SF' ? '・' + BT[x.bt][1] : '') + (BS[x.bs] ? '・打者セーフ（' + BS[x.bs] + '）' : '');
   if (x.seq.length === 1) s += '（' + POSL[x.seq[0]] + '）'; else if (x.seq.length) s += '（' + seqText(x.seq) + '）';
+  if (x.ef && x.seq.length !== 1) s += '　失策：' + POSL[x.ef];
   if (x.note) s += '　※' + x.note;
   return s;
 }
@@ -194,6 +195,7 @@ export function checkRunners(code, map, bs) {
 function finish(o) {
   const t = batTeam(), i = G.bat[t], who = batter(t, i), lab = innLabel(), code = o.code;
   const rec = { t, i, pid: who.pid, name: who.name, inn: G.inn, code, pn: pitcherName(1 - t), bt: o.bt || '', seq: o.seq || [], note: o.note || '', pit: G.seq.slice(), kk: o.kk || '', bs: BUNT[code] && BS[o.bs] ? o.bs : '', reached: 0, scored: false, rbi: 0, sb: 0, adv: [], outNo: 0, rout: null };
+  if (o.ef && fieldPos(o.ef) && (code === 'E' || rec.bs === 'E')) rec.ef = +o.ef; // エラーをした人の守備位置
   // 打者有利のカウントで代わった投手が四球を出したときは、前の投手の責任（2-0, 2-1, 3-0, 3-1, 3-2）
   if (code === 'BB' && G.mid && ({ '2-0': 1, '2-1': 1, '3-0': 1, '3-1': 1, '3-2': 1 })[G.mid.b + '-' + G.mid.s]) rec.pn = G.mid.n;
   const k = G.pa.push(rec) - 1, b0 = G.bases.slice(), o0 = G.outs, nowP = pitcherName(1 - t);
@@ -235,6 +237,14 @@ function finish(o) {
   if (G.log.length > 60) G.log.length = 60;
   G.bat[t] = (i + 1) % 9; G.b = 0; G.s = 0; G.seq = []; G.mid = null;
   if (G.outs >= 3) change();
+}
+const fieldPos = (q) => +q >= 1 && +q <= 9;
+// 走者のプレーに、守備の選手を付ける（守備の成績に使う）。直前の操作の続きなので「1つ戻す」では一緒に取り消される
+//  what: 'out'=走者のアウト（seq は送球の順番）、'er'=エラーで進塁（最後のエラー。seq[0] がエラーをした人）
+export function setRunnerCredit(r, what, seq) {
+  const x = G && G.pa[r]; if (!x || !seq.length || !seq.every(fieldPos)) return false;
+  if (what === 'out') { if (!x.rout) return false; x.rout.seq = seq.slice(); return true; }
+  const a = x.adv.filter((v) => v.why === 'ER').pop(); if (!a) return false; a.f = +seq[0]; return true;
 }
 function move(b, why) {
   const r = G.bases[b]; if (r == null) return false; if (b < 2 && G.bases[b + 1] != null) return false;
@@ -540,6 +550,8 @@ export function correctLive(k, c) {
 }
 export function correctPa(g, k, c) {
   const x = g.pa[k]; if (!x || !CODE[c.code || x.code]) return false;
+  if (c.advF) Object.keys(c.advF).forEach((i) => { const a = x.adv[i]; if (a && a.why === 'ER') { if (fieldPos(c.advF[i])) a.f = +c.advF[i]; else delete a.f; } });
+  if (c.routSeq && x.rout) x.rout.seq = c.routSeq.filter(fieldPos);
   ['code', 'bt', 'note', 'pid', 'name'].forEach((f) => { if (c[f] !== undefined) x[f] = c[f]; });
   if (c.seq) x.seq = c.seq.filter((q) => POS[q] && q !== 10);
   if (c.rbi != null) x.rbi = Math.max(0, Math.min(4, +c.rbi || 0));
@@ -550,6 +562,8 @@ export function correctPa(g, k, c) {
   }
   if (c.bs !== undefined) x.bs = BS[c.bs] ? c.bs : '';
   if (!BUNT[x.code]) delete x.bs;
+  if (c.ef !== undefined) { if (fieldPos(c.ef)) x.ef = +c.ef; else delete x.ef; }
+  if (x.code !== 'E' && x.bs !== 'E') delete x.ef;
   if (c.er !== undefined) { if (c.er === 0 || c.er === 1) x.er = c.er; else delete x.er; }
   if (c.outNo != null) x.outNo = OUTC[x.code] ? Math.max(0, Math.min(3, +c.outNo || 0)) : 0;
   else if (!OUTC[x.code]) x.outNo = 0;
