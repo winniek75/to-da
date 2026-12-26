@@ -156,23 +156,32 @@ export function desc(x) {
   return s;
 }
 // 打球のときの走者の動き。map は {塁(0=一塁): 行き先}。行き先は 1〜3=その塁、4=ホームイン、0=アウト
-export const RUNC = { '1B': 1, '2B': 1, '3B': 1, E: 1, OUT: 1, SAC: 1, SQZ: 1, SF: 1 };
+export const RUNC = { '1B': 1, '2B': 1, '3B': 1, E: 1, FC: 1, OUT: 1, SAC: 1, SQZ: 1, SF: 1 };
 // 送りバント・スクイズ。打者走者がセーフになったとき（bs）は 'FC'=野選 'E'=エラー。犠打なので打数には数えない
 export const BUNT = { SAC: 1, SQZ: 1 };
 export const BS = { FC: '野選', E: 'エラー' };
-export function defaultRunners(code, bs) {
+// 野選で out（塁の番号）の走者がアウトになったとき。ほかの走者は、押し出される分だけ進む
+function fcRunners(out) {
+  const m = {}; let push = true; // 打者が一塁に入るので、一塁から続いている走者は1つずつ進む
+  for (let b = 0; b < 3; b++) { if (G.bases[b] == null) { push = false; continue; } if (b === out) { m[b] = 0; push = false; } else m[b] = push ? b + 2 : b + 1; }
+  return m;
+}
+// 野選の out は、アウトになった走者の塁（0=一塁）。省くとオールセーフ
+export function defaultRunners(code, bs, out) {
+  if (code === 'FC' && out != null) return fcRunners(out);
   const m = {};
   for (let b = 0; b < 3; b++) {
     if (G.bases[b] == null) continue; let d = b + 1;
     if (HITN[code]) d = Math.min(4, b + 1 + HITN[code]);
-    else if (code === 'E' || (BUNT[code] && (G.outs < 2 || BS[bs]))) d = Math.min(4, b + 2);
+    else if (code === 'E' || code === 'FC' || (BUNT[code] && (G.outs < 2 || BS[bs]))) d = Math.min(4, b + 2);
     else if (code === 'SF' && G.outs < 2 && b === 2) d = 4;
     m[b] = d;
   }
   return m;
 }
 export function checkRunners(code, map, bs) {
-  const bb = HITN[code] ? HITN[code] : code === 'E' || (BUNT[code] && BS[bs]) ? 1 : 0, ahead = [];
+  const bb = HITN[code] ? HITN[code] : code === 'E' || code === 'FC' || (BUNT[code] && BS[bs]) ? 1 : 0, ahead = [];
+  if (code === 'FC' && [0, 1, 2].filter((b) => G.bases[b] != null && map[b] != null && +map[b] === 0).length > 1) return '野選でアウトになる走者は1人までです。2人アウトなら「ダブルプレー」を選んでください。';
   for (let b = 2; b >= 0; b--) {
     if (G.bases[b] == null) continue; const d = map[b] == null ? b + 1 : +map[b];
     if (d !== 0 && d < b + 1) return '走者は元の塁より前には戻れません。';
@@ -205,12 +214,13 @@ function finish(o) {
     for (let b = 2; b >= 0; b--) {
       const r = G.bases[b]; if (r == null) continue; const d = custom[b] == null ? b + 1 : +custom[b];
       if (d === b + 1) continue; G.bases[b] = null;
-      if (d === 4) run(r, credit); else if (d === 0) { G.outs++; G.pa[r].rout = { why: 'RO', no: G.outs, pn: nowP }; } else { G.bases[d - 1] = r; G.pa[r].reached = d; }
+      if (d === 4) run(r, credit); else if (d === 0) { G.outs++; G.pa[r].rout = { why: code === 'FC' ? 'FC' : 'RO', no: G.outs, pn: nowP }; } else { G.bases[d - 1] = r; G.pa[r].reached = d; }
     }
   };
   if (HITN[code]) { G.hits[t]++; if (custom) moveAll(true); else adv(HITN[code], true); put(HITN[code]); }
   else if (code === 'E') { G.errs[1 - t]++; if (custom) moveAll(false); else adv(1, false); put(1); }
   else if (code === 'BB' || code === 'IBB' || code === 'HBP' || code === 'CI' || code === 'KWP' || code === 'OTHR') { force(); put(1); }
+  else if (code === 'FC' && custom) { moveAll(true); put(1); }
   else if (code === 'FC') { const fo = o.outs && o.outs.length ? o.outs : defaultDP(); if (fo[0] !== 'B') rOut(fo[0]); force(); put(1); }
   else if (rec.bs) { if (rec.bs === 'E') G.errs[1 - t]++; if (custom) moveAll(true); else adv(1, true); put(1); } // バントで打者もセーフ
   else if (custom && (code === 'OUT' || BUNT[code] || code === 'SF')) { if (G.outs < 2) moveAll(true); out1(); }
@@ -221,7 +231,7 @@ function finish(o) {
   // 前の投手が残した走者が野選などで入れ替わったら、代わりに出た打者も前の投手の責任
   if ((code === 'FC' || code === 'DP') && rec.reached) { const old = b0.find((q) => q != null && G.pa[q].rout && (G.pa[q].rp || G.pa[q].pn) !== nowP); if (old != null) rec.rp = G.pa[old].rp || G.pa[old].pn; }
   addEv('p', { k, o: G.outs - o0, mv: b0.map((q, b) => (q == null ? null : [q, b + 1, G.pa[q].scored ? 4 : G.pa[q].rout ? 0 : G.bases.indexOf(q) + 1])).filter(Boolean) });
-  G.log.unshift([lab, who.name + '　' + desc(rec) + (runs ? '　' + runs + '点' : '')]);
+  G.log.unshift([lab, who.name + '　' + desc(rec) + (code === 'FC' && custom && G.outs === o0 ? '　オールセーフ' : '') + (runs ? '　' + runs + '点' : '')]);
   if (G.log.length > 60) G.log.length = 60;
   G.bat[t] = (i + 1) % 9; G.b = 0; G.s = 0; G.seq = []; G.mid = null;
   if (G.outs >= 3) change();

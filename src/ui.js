@@ -304,6 +304,10 @@ function compose() {
   PICK.forEach((q) => { h += '<button data-pos="' + q + '" class="' + (p.seq.indexOf(q) >= 0 ? 'sel' : '') + (q > 9 ? ' gap' : '') + '" style="left:' + XY[q][0] + '%;top:' + XY[q][1] + '%">' + POS[q] + '<small>' + (q > 9 ? '間' : q) + '</small></button>'; });
   h += '</div>';
   let rerr = null;
+  if (c === 'FC' && p.runners) {
+    const on = [0, 1, 2].filter((b) => E.G.bases[b] != null), safe = on.every((b) => p.runners[b] !== 0);
+    h += '<div class="step"><i>' + (n++) + '</i>アウトになった人は？</div><div class="chips"><button data-fc="S" aria-pressed="' + safe + '">いない（オールセーフ）</button>' + on.map((b) => '<button data-fc="' + b + '" aria-pressed="' + (p.runners[b] === 0) + '">' + (b + 1) + '塁走者 ' + esc(E.runnerName(E.G.pa[E.G.bases[b]])) + '</button>').join('') + (E.G.outs < 2 ? '<button data-fc="B" aria-pressed="false">バッター（走者はセーフ）</button>' : '') + '</div>' + (safe ? '<p class="hint" style="margin:6px 0 0">走者もバッターもセーフ。アウトは増えません。</p>' : '');
+  }
   if (p.runners) {
     rerr = E.checkRunners(c, p.runners, p.bs);
     h += '<div class="step"><i>' + (n++) + '</i>ランナーはどこまで進んだ？<small>ちがうときだけ押し直す</small></div>';
@@ -314,9 +318,9 @@ function compose() {
     }
     if (rerr) h += '<div class="alert">' + rerr + '</div>';
   }
-  if (c === 'DP' || c === 'FC') {
-    const cand = []; for (let b = 0; b < 3; b++) if (E.G.bases[b] != null) cand.push([b, (b + 1) + '塁走者 ' + E.runnerName(E.G.pa[E.G.bases[b]])]); if (c === 'DP') cand.push(['B', '打者']);
-    h += '<div class="step"><i>' + (n++) + '</i>アウトになった人<small>' + (c === 'DP' ? '2人選ぶ' : '1人選ぶ') + '</small></div><div class="chips">' + cand.map((x) => '<button data-o="' + x[0] + '" aria-pressed="' + (p.outs.indexOf(x[0]) >= 0) + '">' + esc(x[1]) + '</button>').join('') + '</div>';
+  if (c === 'DP') {
+    const cand = []; for (let b = 0; b < 3; b++) if (E.G.bases[b] != null) cand.push([b, (b + 1) + '塁走者 ' + E.runnerName(E.G.pa[E.G.bases[b]])]); cand.push(['B', '打者']);
+    h += '<div class="step"><i>' + (n++) + '</i>アウトになった人<small>2人選ぶ</small></div><div class="chips">' + cand.map((x) => '<button data-o="' + x[0] + '" aria-pressed="' + (p.outs.indexOf(x[0]) >= 0) + '">' + esc(x[1]) + '</button>').join('') + '</div>';
   }
   const need = (NEEDBT[c] && !p.bt) || !!rerr;
   h += '<div class="step"><i>' + (n++) + '</i>' + (c === 'OTHR' || c === 'OTHO' ? '内容を記入' : 'メモ') + '<small>' + (c === 'OTHR' || c === 'OTHO' ? '' : 'なくてもOK') + '</small></div><input class="memo" id="memo" maxlength="40" value="' + esc(p.note) + '" placeholder="例：反則打球、インフィールドフライ、守備妨害">' +
@@ -450,7 +454,7 @@ function vInput() {
     const dis = on ? '' : 'disabled';
     h += '<div class="q">投球<small>四球と三振は自動で判定</small></div><div class="g4"><button class="k b" data-pitch="B">ボール</button><button class="k s" data-pitch="C">見逃し<small>ストライク</small></button><button class="k s" data-pitch="S">空振り<small>ストライク</small></button><button class="k" data-pitch="F">ファウル</button></div>' +
       '<div class="q">打った<small>次の画面で種類と方向を選びます</small></div><div class="g4"><button class="k hit" data-play="1B">ヒット</button><button class="k hit" data-play="2B">二塁打</button><button class="k hit" data-play="3B">三塁打</button><button class="k hit" data-play="HR">ホームラン</button>' +
-      '<button class="k" data-play="OUT">アウト<small>ゴロ・フライ・ライナー</small></button><button class="k" data-play="DP">ダブルプレー<small>6-4-3 など</small></button><button class="k" data-play="E">エラー<small>で出塁</small></button><button class="k" data-play="FC">野選</button>' +
+      '<button class="k" data-play="OUT">アウト<small>ゴロ・フライ・ライナー</small></button><button class="k" data-play="DP">ダブルプレー<small>6-4-3 など</small></button><button class="k" data-play="E">エラー<small>で出塁</small></button><button class="k" data-play="FC">野選<small>オールセーフも</small></button>' +
       '<button class="k" data-play="SAC">送りバント</button><button class="k" data-play="SQZ">スクイズ</button><button class="k" data-play="SF">犠牲フライ</button><button class="k" data-play="OTHO">自由記入<small>アウトにする</small></button><button class="k" data-play="OTHR">自由記入<small>出塁にする</small></button></div>' +
       '<div class="q">打たずに決着</div><div class="g4"><button class="k" data-now="HBP">デッドボール</button><button class="k" data-now="IBB">敬遠</button><button class="k" data-now="KWP">振り逃げ</button><button class="k" data-now="CI">打撃妨害</button></div>' +
       '<div class="q">ランナー<small>' + (on ? 'けん制死・盗塁死は上の塁（ひし形）を押す' : 'ランナーが出ると使えます') + '</small></div><div class="g4"><button class="k" data-steal ' + dis + '>盗塁</button><button class="k" data-all="WP" ' + dis + '>暴投<small>ワイルドピッチ</small></button><button class="k" data-all="PB" ' + dis + '>パスボール</button><button class="k" data-all="BK" ' + dis + '>ボーク</button></div>' +
@@ -1292,14 +1296,18 @@ document.addEventListener('click', (e) => {
   else if (d.copy) { navigator.clipboard.writeText(d.copy).then(() => toast('コピーしました'), () => toast('コピーできませんでした。長押しで選択してください')); return; }
   // ---- 記録 ----
   else if (d.pitch) { E.pitch(d.pitch); rec = true; }
-  else if (d.play) pending = { code: d.play, bt: E.BUNT[d.play] ? 'B' : d.play === 'SF' ? 'F' : '', bs: '', seq: [], note: '', outs: d.play === 'DP' ? E.defaultDP() : d.play === 'FC' ? E.defaultDP().slice(0, 1).filter((x) => x !== 'B') : [], runners: E.RUNC[d.play] && g.bases.some((x) => x != null) ? E.defaultRunners(d.play) : null };
+  else if (d.play) pending = { code: d.play, bt: E.BUNT[d.play] ? 'B' : d.play === 'SF' ? 'F' : '', bs: '', seq: [], note: '', outs: d.play === 'DP' ? E.defaultDP() : [], runners: E.RUNC[d.play] && g.bases.some((x) => x != null) ? E.defaultRunners(d.play, '', d.play === 'FC' ? E.defaultDP()[0] : null) : null };
   else if (d.now) { E.play({ code: d.now }); rec = true; }
   else if (d.bt) pending.bt = d.bt;
   else if (d.bs != null && pending) { pending.bs = d.bs; if (pending.runners) pending.runners = E.defaultRunners(pending.code, pending.bs); }
+  else if (d.fc) { // 野選：アウトになった人。走者がセーフでバッターがアウトなら、記録は「アウト」になる
+    if (d.fc === 'B') { pending.code = 'OUT'; pending.runners = E.defaultRunners('E'); toast('バッターがアウトのときは「アウト」として記録します'); }
+    else pending.runners = E.defaultRunners('FC', '', d.fc === 'S' ? null : +d.fc);
+  }
   else if (d.rn) { const a = d.rn.split(','); pending.runners[+a[0]] = +a[1]; }
   else if (d.pos) pending.seq.push(+d.pos);
   else if ('back' in d) pending.seq.pop();
-  else if (d.o !== undefined) { const v = d.o === 'B' ? 'B' : +d.o, ix = pending.outs.indexOf(v); if (pending.code === 'FC') pending.outs = [v]; else if (ix >= 0) pending.outs.splice(ix, 1); else { pending.outs.push(v); if (pending.outs.length > 2) pending.outs.shift(); } }
+  else if (d.o !== undefined) { const v = d.o === 'B' ? 'B' : +d.o, ix = pending.outs.indexOf(v); if (ix >= 0) pending.outs.splice(ix, 1); else { pending.outs.push(v); if (pending.outs.length > 2) pending.outs.shift(); } }
   else if ('ok' in d) { E.play(pending); pending = null; rec = true; $('#main').scrollTop = 0; }
   else if ('cancel' in d) pending = null;
   else if ('undo' in d) { const l0 = E.LINEUP; E.undo(); if (E.LINEUP !== l0) saveLineup(); rec = true; }

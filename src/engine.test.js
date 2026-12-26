@@ -425,3 +425,29 @@ test('試合中：代打で出た選手は、同じ位置でも「守備につ�
   const pos = E.LINEUP.slice(0, 9).map((x) => x.pos); assert.equal(E.setSeats(1, pos, [0]), true);
   assert.equal(E.pendRole(E.G, 1, 0), ''); const e = E.G.subs[E.G.subs.length - 1]; assert.deepEqual([e.name, e.from, e.to], ['選手10', 'PH', 1]);
 });
+
+test('野選：オールセーフ・走者アウト・満塁の本塁封殺', () => {
+  const on = () => E.G.bases.map((r) => r != null);
+  roster(); E.newGame({ first: 1 }); E.play({ code: '1B', bt: 'G', seq: [8] });
+  assert.deepEqual(E.defaultRunners('FC'), { 0: 2 }); assert.deepEqual(E.defaultRunners('FC', '', 0), { 0: 0 });
+  assert.equal(E.checkRunners('FC', { 0: 1 }) != null, true); // 打者が一塁なら、走者は一塁に残れない
+  E.play({ code: 'FC', bt: 'G', seq: [6, 4], runners: { 0: 2 } });
+  assert.equal(E.G.outs, 0); assert.deepEqual(on(), [true, true, false]); assert.match(E.G.log[0][1], /オールセーフ/);
+  const l = E.line('p2'); assert.deepEqual([l.ab, l.h], [1, 0]); assert.deepEqual(E.G.errs, [0, 0]); assert.equal(E.G.hits[1], 1);
+  assert.deepEqual(E.defaultRunners('FC', '', 1), { 0: 2, 1: 0 }); // 三塁で封殺、一塁走者は二塁へ
+  E.play({ code: 'FC', bt: 'B', seq: [1], runners: E.defaultRunners('FC') }); assert.deepEqual(on(), [true, true, true]);
+  // 満塁：本塁で封殺なら得点なし。ほかの走者は1つずつ進む
+  assert.deepEqual(E.defaultRunners('FC', '', 2), { 0: 2, 1: 3, 2: 0 });
+  assert.equal(E.checkRunners('FC', { 0: 0, 1: 3, 2: 0 }) != null, true); // アウトは1人まで
+  E.play({ code: 'FC', bt: 'G', seq: [5, 2], runners: { 0: 2, 1: 3, 2: 0 } });
+  assert.equal(E.G.outs, 1); assert.equal(E.total(1), 0); assert.deepEqual(on(), [true, true, true]); assert.equal(E.G.pa[0].rout.why, 'FC');
+  // 満塁でオールセーフ：1点・打点1
+  E.play({ code: 'FC', bt: 'G', seq: [6, 2], runners: E.defaultRunners('FC') });
+  assert.equal(E.total(1), 1); assert.equal(E.G.outs, 1); assert.equal(E.G.pa[4].rbi, 1); assert.deepEqual(on(), [true, true, true]);
+  assert.deepEqual(E.runInfo(E.G).map((x) => x.er), [1]);
+  E.undo(); assert.equal(E.total(1), 0);
+});
+test('野選：投手交代後のオールセーフは、残した走者だけ前の投手の責任', () => {
+  defend(); P('1B'); E.swapPos(1, 4, 1); P('FC', { runners: { 0: 2 } }); P('HR');
+  assert.deepEqual(E.pitchTable(E.G, 1).map((x) => [x.name, x.tot.r]), [['選手1', 1], ['選手5', 2]]);
+});
