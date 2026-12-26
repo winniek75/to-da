@@ -10,20 +10,10 @@ const subsOf = (g) => (g.subs || []).filter((e) => (e.t == null ? 1 : e.t) === 1
 // その回の記録があるか（3アウトのあとに次の回の枠だけができた場合は数えない）
 export const inningsPlayed = (g, t) => Array.from(new Set(g.pa.filter((x) => x.t === t && nonTb(x)).map((x) => x.inn))).sort((a, b) => a - b);
 
-/* ---------- 出場（守備についた回と位置） ----------
-   先発の並びから交代・守備変更を順にたどって、守った回ごとに誰がどこにいたかを出す。
-   start: 先発の LINEUP（10番目があれば打順に入らない投手）、players: [{id,name}] */
-export function fielding(g, start, players) {
+// 先発の並び L に、交代・守備変更の記録 evs を1つずつ反映していく（守備の成績でも使う）
+export function tracker(g, start, players) {
   const byId = {}, idByName = {}; players.forEach((p) => { byId[p.id] = p; idByName[p.name] = p.id; });
   const L = (g.start || start || []).map((s) => ({ pid: s.pid, pos: s.pos, name: s.pid && byId[s.pid] ? byId[s.pid].name : '' }));
-  const inns = inningsPlayed(g, 0), out = {}, evs = subsOf(g);
-  const rec = (pid) => out[pid] || (out[pid] = { inns: [], pos: {}, order: [] });
-  const at = (pid, inn, pos) => {
-    if (!pid || !(pos >= 1 && pos <= 9)) return; const r = rec(pid);
-    if (r.inns.indexOf(inn) < 0) r.inns.push(inn);
-    const a = r.pos[pos] || (r.pos[pos] = []); if (a.indexOf(inn) < 0) a.push(inn);
-    if (r.order.indexOf(pos) < 0) r.order.push(pos);
-  };
   const apply = (e) => {
     if (e.kind === 'dh') { if (L.length > 9) L.length = 9; return; }
     if (e.kind === 'sub') {
@@ -31,6 +21,21 @@ export function fielding(g, start, players) {
       s.name = e.name; s.pid = e.pid || idByName[e.name] || null; if (e.pos) s.pos = e.pos; return;
     }
     const s = L.find((x) => x.name === e.name); if (s) s.pos = e.to;
+  };
+  return { L, evs: subsOf(g), apply, idByName };
+}
+
+/* ---------- 出場（守備についた回と位置） ----------
+   先発の並びから交代・守備変更を順にたどって、守った回ごとに誰がどこにいたかを出す。
+   start: 先発の LINEUP（10番目があれば打順に入らない投手）、players: [{id,name}] */
+export function fielding(g, start, players) {
+  const { L, evs, apply, idByName } = tracker(g, start, players), inns = inningsPlayed(g, 0), out = {};
+  const rec = (pid) => out[pid] || (out[pid] = { inns: [], pos: {}, order: [] });
+  const at = (pid, inn, pos) => {
+    if (!pid || !(pos >= 1 && pos <= 9)) return; const r = rec(pid);
+    if (r.inns.indexOf(inn) < 0) r.inns.push(inn);
+    const a = r.pos[pos] || (r.pos[pos] = []); if (a.indexOf(inn) < 0) a.push(inn);
+    if (r.order.indexOf(pos) < 0) r.order.push(pos);
   };
   let k = 0;
   const dh = defHalf(g);
