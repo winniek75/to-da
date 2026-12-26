@@ -723,6 +723,8 @@ const fTd = (r) => '<td>' + F.chances(r) + '</td><td>' + r.po + '</td><td>' + r.
 const F0 = { g: 0, po: 0, a: 0, e: 0, pos: {} };
 const FNOTE = '<p class="hint">刺殺＝捕球やタッチでアウトにした数（三振は捕手）、捕殺＝送球などでアウトを助けた数。守備機会は刺殺・捕殺・失策の合計で、守備率は（刺殺＋捕殺）÷守備機会です。</p>';
 const fMiss = (m) => (isEd() && (m.o || m.e) ? '<p class="hint">だれの守備か記録がないため、入っていないものがあります（' + [m.o ? 'アウト' + m.o + 'つ' : '', m.e ? 'エラー' + m.e + 'つ' : ''].filter(Boolean).join('・') + '）。スコアブックで打席を押し、「この打席の記録を直す」から守備の流れを足せます。</p>' : '');
+// 料金の印は、チームの料金を決める編集者だけに出す（保護者は払わない）
+const FPAY = () => (isEd() ? '<p class="hint" style="margin:0 0 8px">守備成績は ' + PAY() + '（2027年3月末までは無料です）</p>' : '');
 const fRows = (rows) => E.PLAYERS.filter((p) => rows[p.id] && can(p.id));
 // その年度の守備成績。試合の記録は、必要になったときに読み込む
 function seasonField(y) {
@@ -734,7 +736,7 @@ function seasonField(y) {
 function vFieldStats() {
   if (!seeLive()) return '<h3 class="sub">守備成績</h3>' + locked('守備成績（試合の記録から出すため）');
   const s = seasonField(YEAR), ps = fRows(s.rows);
-  let h = '<h3 class="sub">守備成績<small>守備の流れ（6-3 など）の記録から集計</small></h3>';
+  let h = '<h3 class="sub">守備成績<small>守備の流れ（6-3 など）の記録から集計</small></h3>' + FPAY();
   if (s.wait) h += '<p class="hint">試合の記録を読み込み中…（残り' + s.wait + '試合）</p>';
   if (!ps.length) return h + (s.wait ? '' : '<p class="hint">この年度の守備の記録はまだありません。</p>');
   return h + '<div class="tw"><table class="st"><tr><th>選手</th><th>試合</th>' + FTH + '</tr>' + ps.map((p) => '<tr><td><button data-player="' + p.id + '" data-py="' + YEAR + '">' + esc(p.name) + '</button></td><td>' + s.rows[p.id].g + '</td>' + fTd(s.rows[p.id]) + '</tr>').join('') + '</table></div>' + FNOTE + fMiss(s.miss);
@@ -748,7 +750,7 @@ function gameField(g, lineup, head) {
 function cardField(id, y) {
   if (!seeLive()) return '';
   const s = seasonField(y), r = s.rows[id] || F0, qs = Object.keys(r.pos).map(Number).sort((a, b) => F.chances(r.pos[b]) - F.chances(r.pos[a]));
-  let h = '<div class="sl">守備成績（' + y + '年度）</div>'; if (s.wait) return h + '<p class="hint" style="margin:0">試合の記録を読み込み中…</p>';
+  let h = '<div class="sl">守備成績（' + y + '年度）' + (isEd() ? ' ' + PAY() : '') + '</div>'; if (s.wait) return h + '<p class="hint" style="margin:0">試合の記録を読み込み中…</p>';
   h += '<div class="kv" style="grid-template-columns:repeat(5,1fr)">' + [[F.chances(r), '守備機会'], [r.po, '刺殺'], [r.a, '捕殺'], [r.e, '失策'], [F.fpct(r), '守備率']].map((v) => '<div><b>' + v[0] + '</b><small>' + v[1] + '</small></div>').join('') + '</div>';
   if (qs.length > 1) h += '<div class="tw" style="margin-top:12px"><table class="st"><tr><th>守備位置</th>' + FTH + '</tr>' + qs.map((q) => '<tr><td>' + POSL[q] + '</td>' + fTd(r.pos[q]) + '</tr>').join('') + '</table></div>';
   return h + FNOTE;
@@ -961,7 +963,7 @@ function shareSheet() {
   h += '<div class="row2"><label class="fld2">役割<select data-f="role">' + (admin ? [['viewer', '閲覧'], ['editor', '編集']] : [['viewer', '閲覧']]).map((x) => '<option value="' + x[0] + '"' + (form.role === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label><label class="fld2">ひも付ける選手（保護者用）<select data-f="pid"><option value="">なし</option>' + E.PLAYERS.map((p) => '<option value="' + p.id + '"' + (form.pid === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></label></div><button class="btn ghost" data-newinvite>招待コードを作る</button>' +
     '<p class="hint">作ったら「送る」から、招待リンクをLINEなどで送るか、QRを読み取ってもらいます。リンクから登録した人には参加の画面だけが出て、コードも自動で入ります。個人成績を「本人の分だけ」にする場合は、選手をひも付けたコードを家庭ごとに作ってください。</p>';
   h += '<div class="sl">閲覧アカウントに見せる内容</div>';
-  [['live', '試合の速報とスコアブック', '「試合状況」の画面と、過去の試合の記録'], ['photo', '選手の写真', ''], ['skill', 'スキル評価', 'コーチがつけた5段階評価'], ['memo', 'コーチメモ', '指導用のメモ']].forEach((x) => { h += '<div class="trow"><span>' + x[1] + (x[2] ? '<small>' + x[2] + '</small>' : '') + '</span><button class="sw" role="switch" aria-checked="' + !!PERM()[x[0]] + '" data-perm="' + x[0] + '" aria-label="' + x[1] + '"></button></div>'; });
+  [['live', '試合の速報とスコアブック', '「試合状況」の画面と、過去の試合の記録。スコアブックの画面の速報はずっと無料、「試合状況」の画面は ' + PAY()], ['photo', '選手の写真', ''], ['skill', 'スキル評価', 'コーチがつけた5段階評価'], ['memo', 'コーチメモ', '指導用のメモ']].forEach((x) => { h += '<div class="trow"><span>' + x[1] + (x[2] ? '<small>' + x[2] + '</small>' : '') + '</span><button class="sw" role="switch" aria-checked="' + !!PERM()[x[0]] + '" data-perm="' + x[0] + '" aria-label="' + x[1] + '"></button></div>'; });
   h += '<div class="trow" style="display:block"><span>個人成績</span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pstats="' + x[0] + '" aria-pressed="' + (PERM().stats === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
     '<div class="trow" style="display:block"><span>測定記録<small>50m走・遠投など。「全員分」にすると、種目別トップ3とチーム平均も見えます</small></span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pmeas="' + x[0] + '" aria-pressed="' + (measPerm() === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div><p class="hint">同じアカウントで作ったもう1つのチーム（高学年・低学年など）のメンバーも、ここで決めた内容を閲覧できます。</p><p class="hint">右上の「閲覧」に切り替えると、閲覧アカウントからの見え方を確認できます。</p>';
   openSheet(h, 'share');
