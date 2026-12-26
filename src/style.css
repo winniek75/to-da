@@ -46,8 +46,8 @@ h2 small{font-weight:500;font-size:12px;color:var(--mute)}
 .bso span{width:9px;height:9px;border-radius:50%;background:#ffffff22}
 .bso .B span.on{background:#4fd08d}.bso .S span.on{background:#f1bd3c}.bso .O span.on{background:#f0604f}
 .dia{position:relative;width:50px;height:50px;flex:none}
-.dia button{position:absolute;width:17px;height:17px;transform:rotate(45deg);border:1px solid #a9c2b6}
-.dia button.on{background:#f4f2ea;border-color:#f4f2ea}
+.dia button,.dia [role=img]{position:absolute;width:17px;height:17px;transform:rotate(45deg);border:1px solid #a9c2b6}
+.dia button.on,.dia [role=img].on{background:#f4f2ea;border-color:#f4f2ea}
 .dia .b2{left:16px;top:2px}.dia .b3{left:1px;top:17px}.dia .b1{left:31px;top:17px}
 .dia .hm{position:absolute;left:20px;top:36px;width:9px;height:9px;background:#a9c2b6;clip-path:polygon(0 0,100% 0,100% 50%,50% 100%,0 50%)}
 .now{margin-left:auto;text-align:right;font-size:11px;color:#a9c2b6;min-width:0}

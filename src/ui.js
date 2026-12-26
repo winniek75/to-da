@@ -471,6 +471,30 @@ function vInput() {
   return h;
 }
 
+/* ---------- 試合状況（閲覧者用。スコア入力の上半分と同じ表示で、操作はできない） ---------- */
+// 塁を押しても何も起きないので、読み上げでもボタンとして扱わせない
+const flatDia = (h) => h.replace(/<button (class="b\d[^"]*") data-base="\d" (aria-label="[^"]*")><\/button>/g, '<span role="img" $1 $2></span>');
+// 「6-4-3」のような守備番号は、スコアを読まない人にも分かるように「ショート→セカンド→ファースト」に直す
+const plainSeq = (s) => String(s).replace(/（((?:[1-9]|左中|右中)(?:-(?:[1-9]|左中|右中))+)）/g, (_, q) => '（' + q.split('-').map((n) => POSL[n === '左中' ? 78 : n === '右中' ? 89 : n]).join('→') + '）');
+const flowList = (g) => '<h2>試合の流れ<small>新しい順</small></h2>' + (g.log && g.log.length ? '<ul class="log">' + g.log.map((x) => '<li><span>' + esc(x[0]) + '</span>' + esc(plainSeq(x[1])) + '</li>').join('') + '</ul>' : '<p class="hint">まだ記録がありません。</p>');
+function vWatch() {
+  if (!seeLive()) return locked('試合状況');
+  if (A.live) {
+    if (!E.G) return '<div class="empty">読み込み中…</div>';
+    const g = E.G, t = E.batTeam(), i = g.bat[t], bn = E.batter(t, i), ft = 1 - t, n = E.pc(ft), LIMIT = A.team.pitch_limit, pct = Math.min(100, n / LIMIT * 100), ps = posTxt(g, t, i);
+    const l = t === 1 && bn.pid && can(bn.pid) ? E.line(bn.pid) : null;
+    return '<h2>試合状況<small>記録中・自動で新しくなります</small></h2>' + metaNote(A.live) + flatDia(scoreboard()) +
+      '<div class="duel"><div><div class="eye">Batter</div><b>' + (i + 1) + '番 ' + (ps !== '—' ? ps + ' ' : '') + esc(bn.name) + '</b><small>' + (l ? (l.pa ? '今日 ' + l.ab + '打数' + l.h + '安打' : '今日 初打席') : '') + '</small><div class="flow">' + g.seq.map(mk).join('').replace(/<svg/g, '<svg width="13" height="13"') + '</div></div>' +
+      '<div><div class="eye">Pitcher</div><b>' + esc(E.pitcherName(ft)) + '</b><small><span class="num">' + n + '</span>球／目安<span class="num">' + LIMIT + '</span>球</small><div class="bar ' + (pct >= 100 ? 'x' : pct >= 80 ? 'w' : '') + '"><i style="width:' + pct + '%"></i></div></div></div>' + flowList(g);
+  }
+  const last = finals()[0];
+  if (!last) return '<h2>試合状況</h2><div class="empty">まだ試合の記録がありません。試合が始まると、ここに得点やランナーが出ます。</div>';
+  const st = A.states[last.id]; if (st == null) needState(last.id);
+  const g = st ? st.state : null;
+  return '<h2>試合状況</h2><p class="hint">いま記録中の試合はありません。試合が始まると、ここに得点やランナーが出ます。</p><h2>前回の試合<small>' + fmtDate(last.played_on) + '　対 ' + esc(last.opponent || '相手チーム') + '</small></h2>' + metaNote(last) +
+    (g ? scoreboard(g, [last.opponent || '相手チーム', A.team.name], true) + flowList(g) : '<div class="empty">' + (st === false ? 'この試合のくわしい記録は保存されていません。' : '読み込み中…') + '</div>');
+}
+
 /* ---------- スコアブック ---------- */
 const ROM = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ'];
 const mainLab = (x) => (E.BUNT[x.code] && x.bs ? (x.code === 'SQZ' ? 'スク' : '犠') + (x.bs === 'E' ? '失' : '野') : x.code === 'OUT' ? (x.bt ? BT[x.bt][0] : 'ア') : (x.code === 'OTHR' || x.code === 'OTHO') ? (x.note ? x.note.slice(0, 3) : '他') : CODE[x.code][0]);
@@ -937,7 +961,7 @@ function shareSheet() {
   h += '<div class="row2"><label class="fld2">役割<select data-f="role">' + (admin ? [['viewer', '閲覧'], ['editor', '編集']] : [['viewer', '閲覧']]).map((x) => '<option value="' + x[0] + '"' + (form.role === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label><label class="fld2">ひも付ける選手（保護者用）<select data-f="pid"><option value="">なし</option>' + E.PLAYERS.map((p) => '<option value="' + p.id + '"' + (form.pid === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></label></div><button class="btn ghost" data-newinvite>招待コードを作る</button>' +
     '<p class="hint">作ったら「送る」から、招待リンクをLINEなどで送るか、QRを読み取ってもらいます。リンクから登録した人には参加の画面だけが出て、コードも自動で入ります。個人成績を「本人の分だけ」にする場合は、選手をひも付けたコードを家庭ごとに作ってください。</p>';
   h += '<div class="sl">閲覧アカウントに見せる内容</div>';
-  [['live', '試合の速報とスコアブック', '試合中の経過と、過去の試合の記録'], ['photo', '選手の写真', ''], ['skill', 'スキル評価', 'コーチがつけた5段階評価'], ['memo', 'コーチメモ', '指導用のメモ']].forEach((x) => { h += '<div class="trow"><span>' + x[1] + (x[2] ? '<small>' + x[2] + '</small>' : '') + '</span><button class="sw" role="switch" aria-checked="' + !!PERM()[x[0]] + '" data-perm="' + x[0] + '" aria-label="' + x[1] + '"></button></div>'; });
+  [['live', '試合の速報とスコアブック', '「試合状況」の画面と、過去の試合の記録'], ['photo', '選手の写真', ''], ['skill', 'スキル評価', 'コーチがつけた5段階評価'], ['memo', 'コーチメモ', '指導用のメモ']].forEach((x) => { h += '<div class="trow"><span>' + x[1] + (x[2] ? '<small>' + x[2] + '</small>' : '') + '</span><button class="sw" role="switch" aria-checked="' + !!PERM()[x[0]] + '" data-perm="' + x[0] + '" aria-label="' + x[1] + '"></button></div>'; });
   h += '<div class="trow" style="display:block"><span>個人成績</span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pstats="' + x[0] + '" aria-pressed="' + (PERM().stats === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
     '<div class="trow" style="display:block"><span>測定記録<small>50m走・遠投など。「全員分」にすると、種目別トップ3とチーム平均も見えます</small></span><div class="chips" style="margin-top:8px">' + [['all', '全員分を見せる'], ['self', '本人（お子さん）の分だけ'], ['none', '見せない']].map((x) => '<button data-pmeas="' + x[0] + '" aria-pressed="' + (measPerm() === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div><p class="hint">同じアカウントで作ったもう1つのチーム（高学年・低学年など）のメンバーも、ここで決めた内容を閲覧できます。</p><p class="hint">右上の「閲覧」に切り替えると、閲覧アカウントからの見え方を確認できます。</p>';
   openSheet(h, 'share');
@@ -1232,11 +1256,11 @@ function render() {
   if (A.screen === 'auth') { root.innerHTML = vAuth(); return; }
   if (A.screen === 'onboard') { root.innerHTML = vOnboard(); return; }
   if (A.screen === 'ops') { root.innerHTML = vOps(); return; }
-  const vw = !isEd(); if (vw && view === 'input') view = 'board';
-  const tabs = [['board', 'ボード', '<path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/><path d="M12 9.5l2.5 2.5-2.5 2.5L9.5 12z"/>'], ['input', 'スコア入力', '<circle cx="12" cy="12" r="8.5"/><path d="M6.3 5.8c2.6 3.4 2.6 9 0 12.4M17.7 5.8c-2.6 3.4-2.6 9 0 12.4"/>'], ['book', 'スコアブック', '<rect x="4.5" y="3.5" width="15" height="17" rx="1"/><path d="M4.5 9h15M4.5 14.5h15M10 3.5v17"/>'], ['stats', '成績', '<path d="M5 19.5v-8M11 19.5v-15M17 19.5v-6M3 19.5h18"/>']].filter((t) => !(vw && t[0] === 'input'));
+  const vw = !isEd();
+  const tabs = [['board', 'ボード', '<path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/><path d="M12 9.5l2.5 2.5-2.5 2.5L9.5 12z"/>'], ['input', vw ? '試合状況' : 'スコア入力', '<circle cx="12" cy="12" r="8.5"/><path d="M6.3 5.8c2.6 3.4 2.6 9 0 12.4M17.7 5.8c-2.6 3.4-2.6 9 0 12.4"/>'], ['book', 'スコアブック', '<rect x="4.5" y="3.5" width="15" height="17" rx="1"/><path d="M4.5 9h15M4.5 14.5h15M10 3.5v17"/>'], ['stats', '成績', '<path d="M5 19.5v-8M11 19.5v-15M17 19.5v-6M3 19.5h18"/>']];
   const keep = $('#main') ? $('#main').scrollTop : 0, same = root.dataset.view === view, bookScroll = $('.scroll') && root.dataset.view === 'book' ? $('.scroll').scrollLeft : null;
   root.innerHTML = '<div id="app"><header><div class="logo">TO-DA<small>投打</small></div><button class="tn" data-teams aria-label="チームの切り替え">' + esc(A.team.name) + (A.teams.length > 1 ? ' <span aria-hidden="true">▾</span>' : '') + '</button>' + (A.role !== 'viewer' ? '<span class="sv ' + (A.saving === 'ok' ? '' : A.saving) + '"></span><div class="seg" aria-label="表示の切り替え"><button data-role="editor" aria-pressed="' + !A.preview + '">編集</button><button data-role="viewer" aria-pressed="' + A.preview + '">閲覧</button></div>' + (A.preview ? '' : '<button class="gear" data-share>共有</button>') : '') + '<button class="gear" data-menu aria-label="メニュー">≡</button></header><main id="main">' + (view === 'input' ? '' : guideCard()) +
-    { board: vBoard, input: vInput, book: vBook, stats: vStats }[view]() + '</main><nav role="tablist" style="grid-template-columns:repeat(' + tabs.length + ',1fr)">' + tabs.map((t) => '<button role="tab" data-v="' + t[0] + '" aria-selected="' + (view === t[0]) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">' + t[2] + '</svg>' + t[1] + '</button>').join('') + '</nav></div>';
+    { board: vBoard, input: vw ? vWatch : vInput, book: vBook, stats: vStats }[view]() + '</main><nav role="tablist" style="grid-template-columns:repeat(' + tabs.length + ',1fr)">' + tabs.map((t) => '<button role="tab" data-v="' + t[0] + '" aria-selected="' + (view === t[0]) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">' + t[2] + '</svg>' + t[1] + '</button>').join('') + '</nav></div>';
   root.dataset.view = view; if (same) $('#main').scrollTop = keep;
   const sc = $('.scroll'); if (sc && view === 'book') { const cur = sc.querySelector('th.cur'); if (same && bookScroll != null) sc.scrollLeft = bookScroll; else if (cur) { const pv = cur.previousElementSibling, nmw = sc.querySelector('th').offsetWidth; sc.scrollLeft = Math.max(0, (pv && pv.cellIndex > 0 ? pv : cur).offsetLeft - nmw); } }
 }
