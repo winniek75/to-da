@@ -440,11 +440,13 @@ function tbSheet() {
     '<p class="hint">置かれる走者：' + (f.bases !== 2 ? '一塁 ' + esc(who(1)) + '、' : '') + '二塁 ' + esc(who(f.bases === 2 ? 1 : 2)) + (f.bases === 123 ? '、三塁 ' + esc(who(3)) : '') + '</p><p class="hint">この走者の得点は、投手の失点になりますが自責点にはなりません。代走は、設定したあと塁を押して出せます。</p>' +
     '<button class="btn" data-tbgo>' + (g.tb ? 'この内容に変える' : 'タイブレークを始める') + '</button>' + (g.tb ? '<button class="btn ghost" data-tbend>タイブレークを取りやめる</button>' : ''), 'tb');
 }
+// 今の打者の下に出す、次打者と次々打者（9番の次は1番にもどる）
+const onDeck = (g, t) => '<dl class="deck">' + ['次打者', '次々打者'].map((lab, k) => { const i = (g.bat[t] + k + 1) % 9; return '<div><dt>' + lab + '</dt><dd>' + (i + 1) + '番 ' + esc(E.batter(t, i).name) + '</dd></div>'; }).join('') + '</dl>';
 function vInput() {
   if (!A.live || !E.G) return newGameForm();
   const g = E.G, t = E.batTeam(), bn = E.batter(t, g.bat[t]), ft = 1 - t, n = E.pc(ft), LIMIT = A.team.pitch_limit, pct = Math.min(100, n / LIMIT * 100), on = g.bases.some((x) => x != null);
   const l = t === 1 && bn.pid ? E.line(bn.pid) : null;
-  let h = scoreboard() + '<div class="duel"><div><div class="eye">Batter</div><b><button data-slotsheet="' + t + ',' + g.bat[t] + '">' + (g.bat[t] + 1) + '番 ' + (posTxt(g, t, g.bat[t]) !== '—' ? posTxt(g, t, g.bat[t]) + ' ' : '') + esc(bn.name) + '</button></b><small>' + (l ? (l.pa ? '今日 ' + l.ab + '打数' + l.h + '安打' : '今日 初打席') : '') + '</small><div class="flow">' + g.seq.map(mk).join('').replace(/<svg/g, '<svg width="13" height="13"') + '</div></div>' +
+  let h = scoreboard() + '<div class="duel"><div><div class="eye">Batter</div><b><button data-slotsheet="' + t + ',' + g.bat[t] + '">' + (g.bat[t] + 1) + '番 ' + (posTxt(g, t, g.bat[t]) !== '—' ? posTxt(g, t, g.bat[t]) + ' ' : '') + esc(bn.name) + '</button></b><small>' + (l ? (l.pa ? '今日 ' + l.ab + '打数' + l.h + '安打' : '今日 初打席') : '') + '</small><div class="flow">' + g.seq.map(mk).join('').replace(/<svg/g, '<svg width="13" height="13"') + '</div>' + onDeck(g, t) + '</div>' +
     '<div><div class="eye">Pitcher</div><b><button ' + (pIdx(g, ft) >= 0 ? 'data-slotsheet="' + ft + ',' + pIdx(g, ft) + '"' : 'data-subsheet="' + ft + '"') + '>' + esc(E.pitcherName(ft)) + '</button></b><small><span class="num">' + n + '</span>球／目安<span class="num">' + LIMIT + '</span>球</small><div class="bar ' + (pct >= 100 ? 'x' : pct >= 80 ? 'w' : '') + '"><i style="width:' + pct + '%"></i></div></div></div>';
   const pl = E.pendList(ft);
   if (pl.length && !pending) h += '<div class="alert pdg"><b>守備を決めてください</b>代打・代走で出た選手がいます。名前を押して、守備位置を選ぶか、別の選手と交代してください。<div class="chips">' + pl.map((i) => '<button data-slotsheet="' + ft + ',' + i + '">' + (i + 1) + '番 ' + esc(E.batter(ft, i).name) + '（' + E.ROLE[E.pendRole(g, ft, i)] + '）</button>').join('') + '</div></div>';
