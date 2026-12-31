@@ -170,6 +170,8 @@ table.st{width:100%;border-collapse:collapse;font-size:13px}
 .st th{font-size:10px;font-weight:500;color:var(--mute);text-align:right;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
 .st td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--line);font:500 16px var(--num);font-stretch:80%;font-variant-numeric:tabular-nums}
 .st th:first-child,.st td:first-child{text-align:left;font:700 13px var(--body);white-space:nowrap;padding-left:0}
+.st.stk th:first-child,.st.stk td:first-child{position:sticky;left:0;z-index:1;background:var(--paper);padding-right:8px}
+.sheet .st.stk th:first-child,.sheet .st.stk td:first-child{background:var(--card)}
 .stp{display:inline-flex;align-items:center;gap:8px;vertical-align:middle}.stp button{width:28px;height:28px;border-radius:4px;border:1px solid var(--line);font-weight:900;background:var(--card)}
 #sheet{position:fixed;inset:0;background:#17191a66;display:none;align-items:flex-end;justify-content:center;z-index:9}
 #sheet.open{display:flex}

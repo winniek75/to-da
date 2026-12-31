@@ -451,3 +451,31 @@ test('野選：投手交代後のオールセーフは、残した走者だけ�
   defend(); P('1B'); E.swapPos(1, 4, 1); P('FC', { runners: { 0: 2 } }); P('HR');
   assert.deepEqual(E.pitchTable(E.G, 1).map((x) => [x.name, x.tot.r]), [['選手1', 1], ['選手5', 2]]);
 });
+
+test('出塁率：四死球は足し、犠飛は分母だけ、犠打・打撃妨害は入れない', () => {
+  roster(); E.newGame({ opp: '相手', first: 1 });
+  E.play({ code: '3B', bt: 'F', seq: [8] }); E.play({ code: 'SF', bt: 'F', seq: [8] });
+  assert.deepEqual(E.lineExtra('p2'), { sf: 1, cs: 0 });
+  assert.equal(E.obp(Object.assign(E.line('p2'), E.lineExtra('p2'))), '.000');
+  // 10打席：安打3・四死球2・犠飛1・犠打1・凡打3 → 打率 3/6、出塁率 5/9
+  const r = { pa: 10, ab: 6, h: 3, bb: 2, sf: 1, sb: 0, cs: 0 };
+  assert.deepEqual([E.avg(r), E.obp(r)], ['.500', '.556']);
+  assert.equal(E.obp({ ab: 0, h: 0, bb: 0, sf: 0 }), '---'); assert.equal(E.obp({ ab: 0, h: 0, bb: 1, sf: 0 }), '1.000');
+});
+
+test('盗塁機会・盗塁率：盗塁死だけを失敗に数え、けん制死は入れない。代走の分は代走の選手', () => {
+  roster(); E.setPlayers(E.PLAYERS.concat([{ id: 'p10', no: 10, name: '選手10', pos: [7] }])); E.newGame({ opp: '相手', first: 1 });
+  E.play({ code: '1B', bt: 'G', seq: [8] }); E.runnerAdv(0, 'SB'); E.runnerOut(1, 'CS');
+  const a = Object.assign(E.line('p1'), E.lineExtra('p1')); assert.deepEqual([a.sb, E.sbTry(a), E.sbRate(a)], [1, 2, '.500']);
+  E.play({ code: '1B', bt: 'G', seq: [8] }); E.runnerOut(0, 'PO'); assert.equal(E.lineExtra('p2').cs, 0);
+  E.play({ code: '1B', bt: 'G', seq: [8] }); E.subIn(1, 2, { pid: 'p10' }, 'PR'); E.runnerOut(0, 'CS');
+  assert.deepEqual([E.lineExtra('p3').cs, E.lineExtra('p10').cs], [0, 1]);
+  assert.equal(E.sbRate({ sb: 0, cs: 0 }), '---');
+});
+
+test('盗塁を「戻す」や記録の訂正で取り消したら、盗塁の数からも引く', () => {
+  roster(); E.newGame({ opp: '相手', first: 1 });
+  E.play({ code: '1B', bt: 'G', seq: [8] }); E.runnerAdv(0, 'SB'); E.runnerBack(1); assert.equal(E.line('p1').sb, 0);
+  E.runnerAdv(0, 'SB'); E.runnerAdv(1, 'SB'); assert.equal(E.line('p1').sb, 2);
+  const g = JSON.parse(JSON.stringify(E.G)); E.correctPa(g, 0, { reached: 2 }); assert.equal(E.line('p1', g).sb, 1);
+});
