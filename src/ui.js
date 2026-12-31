@@ -694,11 +694,11 @@ function pickSheet() {
 }
 
 /* ---------- 成績 ---------- */
-const STH = '<th>試合</th><th>打席</th><th>打数</th><th>安打</th><th>打率</th><th>出塁率</th><th>打点</th><th>得点</th><th>四死球</th><th>三振</th><th>盗塁</th><th>盗塁機会</th><th>盗塁率</th>';
-const BNOTE = '<p class="hint">打席は打数に、四死球・犠打・犠飛などを足した数。打率＝安打÷打数、出塁率＝（安打＋四死球）÷（打数＋四死球＋犠飛）。盗塁機会は盗塁を試みた数（成功＋盗塁死）で、盗塁率＝盗塁÷盗塁機会です。</p>';
-const GTH = '<tr><th>選手</th><th>打席</th><th>打数</th><th>安打</th><th>打点</th><th>得点</th><th>四死球</th><th>三振</th><th>盗塁</th><th>盗塁機会</th></tr>';
-const gTd = (l, x) => '<td>' + [l.pa, l.ab, l.h, l.rbi, l.run, l.bb, l.k, l.sb, batTxt(Object.assign({}, l, x)).sbTry].join('</td><td>') + '</td>';
-const stRow = (name, r, attr, b = batTxt(r)) => '<tr><td>' + (attr ? '<button ' + attr + '>' + name + '</button>' : name) + '</td><td>' + [r.g, r.pa, r.ab, r.h, E.avg(r), b.obp, r.rbi, r.run, r.bb, r.k, r.sb, b.sbTry, b.sbRate].join('</td><td>') + '</td></tr>';
+const STH = '<th>試合</th><th>打席</th><th>打数</th><th>安打</th><th>打率</th><th>出塁率</th><th>打点</th><th>得点</th><th>四死球</th><th>三振</th><th>盗塁機会</th><th>盗塁数</th><th>盗塁率</th>';
+const BNOTE = '<p class="hint">打席は打数に、四死球・犠打・犠飛などを足した数。打率＝安打÷打数、出塁率＝（安打＋四死球）÷（打数＋四死球＋犠飛）。盗塁機会は盗塁を試みた数（成功＋盗塁死）、盗塁数は成功した数で、盗塁率＝盗塁数÷盗塁機会です。</p>';
+const GTH = '<tr><th>選手</th><th>打席</th><th>打数</th><th>安打</th><th>打点</th><th>得点</th><th>四死球</th><th>三振</th><th>盗塁機会</th><th>盗塁数</th></tr>';
+const gTd = (l, x) => '<td>' + [l.pa, l.ab, l.h, l.rbi, l.run, l.bb, l.k, batTxt(Object.assign({}, l, x)).sbTry, l.sb].join('</td><td>') + '</td>';
+const stRow = (name, r, attr, b = batTxt(r)) => '<tr><td>' + (attr ? '<button ' + attr + '>' + name + '</button>' : name) + '</td><td>' + [r.g, r.pa, r.ab, r.h, E.avg(r), b.obp, r.rbi, r.run, r.bb, r.k, b.sbTry, r.sb, b.sbRate].join('</td><td>') + '</td></tr>';
 function vLive() {
   const g = E.G, LIMIT = A.team.pitch_limit;
   let h = '<h2>投手の球数<small>目安 ' + (isEd() ? '<span class="stp"><button data-lim="-5" aria-label="5球減らす">−</button><b class="num">' + LIMIT + '</b><button data-lim="5" aria-label="5球増やす">＋</button></span>' : '<b class="num">' + LIMIT + '</b>') + ' 球</small></h2><div class="tw"><table class="st"><tr><th>投手</th><th>球数</th><th>目安まで</th><th>ストライク率</th><th>ボール率</th><th>空振り率</th></tr>';
@@ -917,7 +917,7 @@ function playerSheet(id) {
     h += '<div class="sl">年度ごとの成績</div><div class="seg">' + ys.map((y) => '<button data-cardyear="' + y + '" aria-pressed="' + (cardYear === y) + '">' + y + '年度</button>').join('') + '</div>' +
       kv([[r.g, '試合'], [r.pa, '打席'], [r.ab, '打数'], [r.h, '安打']], 'margin-top:14px') +
       kv([[E.avg(r), '打率'], [bt.obp, '出塁率'], [r.rbi, '打点'], [r.run, '得点']], 'margin-top:12px') +
-      kv([[r.bb, '四死球'], [r.k, '三振'], [r.sb, '盗塁'], [bt.sbTry, '盗塁機会'], [bt.sbRate, '盗塁率']], 'margin-top:12px;grid-template-columns:repeat(5,1fr)') + BNOTE + cardField(id, cardYear) + '<div class="sl">試合ごとの成績（' + cardYear + '年度）</div><div class="glist" style="border-top:0">';
+      kv([[r.bb, '四死球'], [r.k, '三振'], [bt.sbTry, '盗塁機会'], [r.sb, '盗塁数'], [bt.sbRate, '盗塁率']], 'margin-top:12px;grid-template-columns:repeat(5,1fr)') + BNOTE + cardField(id, cardYear) + '<div class="sl">試合ごとの成績（' + cardYear + '年度）</div><div class="glist" style="border-top:0">';
     let any = false;
     A.games.forEach((g) => {
       if (g.season !== cardYear) return; const l = gameLine(g, id); if (!l.pa) return; any = true; const live = g.status === 'live';
