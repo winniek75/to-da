@@ -96,6 +96,23 @@ function seasonLine(pid, y) {
   A.games.forEach((g) => { if (g.season !== y) return; const l = gameLine(g, pid); if (!l.pa && !l.run && !l.sb) return; r.g++; ['pa', 'ab', 'h', 'rbi', 'run', 'bb', 'k', 'sb'].forEach((k) => { r[k] += l[k]; }); });
   return r;
 }
+// 犠飛と盗塁死は試合の記録から数える。wait：読み込み中の試合あり。sf・cs が null：この画面では記録を見られず、わからない
+function gameExtra(g, pid, l) {
+  const st = A.live && g.id === A.live.id && E.G ? { state: E.G } : A.states[g.id];
+  if (seeLive() && st && st.state) return E.lineExtra(pid, st.state);
+  const sf = l.pa === l.ab + l.bb ? 0 : null; // 打数と四死球だけなら、犠飛はない
+  if (!seeLive() || st === false) return { sf, cs: null };
+  needState(g.id); return { sf, cs: null, wait: true };
+}
+function seasonBat(pid, y) {
+  const r = Object.assign(seasonLine(pid, y), { sf: 0, cs: 0, wait: false });
+  A.games.forEach((g) => {
+    if (g.season !== y) return; const x = gameExtra(g, pid, gameLine(g, pid)); if (x.wait) r.wait = true;
+    ['sf', 'cs'].forEach((k) => { r[k] = r[k] == null || x[k] == null ? null : r[k] + x[k]; });
+  });
+  return r;
+}
+const batTxt = (r) => { const no = r.wait ? '…' : '—', cs = r.cs == null; return { obp: r.sf == null ? no : E.obp(r), sbTry: cs ? no : E.sbTry(r), sbRate: cs ? no : E.sbRate(r) }; };
 const liveScore = () => (E.G ? [E.total(1), E.total(0)] : [A.live.us, A.live.them]);
 
 /* ---------- 防御率（何回で計算するかはチームごとに決める） ---------- */
@@ -677,16 +694,19 @@ function pickSheet() {
 }
 
 /* ---------- 成績 ---------- */
-const STH = '<th>試合</th><th>打数</th><th>安打</th><th>打率</th><th>打点</th><th>得点</th><th>四死球</th><th>三振</th><th>盗塁</th>';
-const stRow = (name, r, attr) => '<tr><td>' + (attr ? '<button ' + attr + '>' + name + '</button>' : name) + '</td><td>' + r.g + '</td><td>' + r.ab + '</td><td>' + r.h + '</td><td>' + E.avg(r) + '</td><td>' + r.rbi + '</td><td>' + r.run + '</td><td>' + r.bb + '</td><td>' + r.k + '</td><td>' + r.sb + '</td></tr>';
+const STH = '<th>試合</th><th>打席</th><th>打数</th><th>安打</th><th>打率</th><th>出塁率</th><th>打点</th><th>得点</th><th>四死球</th><th>三振</th><th>盗塁機会</th><th>盗塁数</th><th>盗塁率</th>';
+const BNOTE = '<p class="hint">打席は打数に、四死球・犠打・犠飛などを足した数。打率＝安打÷打数、出塁率＝（安打＋四死球）÷（打数＋四死球＋犠飛）。盗塁機会は盗塁を試みた数（成功＋盗塁死）、盗塁数は成功した数で、盗塁率＝盗塁数÷盗塁機会です。</p>';
+const GTH = '<tr><th>選手</th><th>打席</th><th>打数</th><th>安打</th><th>打点</th><th>得点</th><th>四死球</th><th>三振</th><th>盗塁機会</th><th>盗塁数</th></tr>';
+const gTd = (l, x) => '<td>' + [l.pa, l.ab, l.h, l.rbi, l.run, l.bb, l.k, batTxt(Object.assign({}, l, x)).sbTry, l.sb].join('</td><td>') + '</td>';
+const stRow = (name, r, attr, b = batTxt(r)) => '<tr><td>' + (attr ? '<button ' + attr + '>' + name + '</button>' : name) + '</td><td>' + [r.g, r.pa, r.ab, r.h, E.avg(r), b.obp, r.rbi, r.run, r.bb, r.k, b.sbTry, r.sb, b.sbRate].join('</td><td>') + '</td></tr>';
 function vLive() {
   const g = E.G, LIMIT = A.team.pitch_limit;
   let h = '<h2>投手の球数<small>目安 ' + (isEd() ? '<span class="stp"><button data-lim="-5" aria-label="5球減らす">−</button><b class="num">' + LIMIT + '</b><button data-lim="5" aria-label="5球増やす">＋</button></span>' : '<b class="num">' + LIMIT + '</b>') + ' 球</small></h2><div class="tw"><table class="st"><tr><th>投手</th><th>球数</th><th>目安まで</th><th>ストライク率</th><th>ボール率</th><th>空振り率</th></tr>';
   let ks = Object.keys(g.pcBy[1]); if (!ks.length) ks = [E.pitcherName(1)];
   const ptb = E.pitchTable(g, 1);
   ks.forEach((n) => { const v = g.pcBy[1][n] || 0, pt = ptb.find((x) => x.name === n), r = E.pitchRates(pt && pt.tot); h += '<tr><td>' + esc(n) + (n === E.pitcherName(1) ? '（登板中）' : '') + '</td><td>' + v + '</td><td style="color:' + (v >= LIMIT ? 'var(--red)' : 'inherit') + '">' + Math.max(0, LIMIT - v) + '</td><td>' + pctOf(r.strike) + '</td><td>' + pctOf(r.ball) + '</td><td>' + pctOf(r.swing) + '</td></tr>'; });
-  h += '</table></div><h2>この試合の打撃成績<small>自動集計</small></h2><div class="tw"><table class="st"><tr><th>選手</th><th>打数</th><th>安打</th><th>打点</th><th>得点</th><th>四死球</th><th>三振</th><th>盗塁</th></tr>';
-  E.LINEUP.forEach((s, i) => { const p = E.byId(s.pid); if (!p || !can(p.id)) return; const l = E.line(p.id, g); h += '<tr><td><button data-player="' + p.id + '">' + ordN(i) + '　' + esc(p.name) + '</button></td><td>' + l.ab + '</td><td>' + l.h + '</td><td>' + l.rbi + '</td><td>' + l.run + '</td><td>' + l.bb + '</td><td>' + l.k + '</td><td>' + l.sb + '</td></tr>'; });
+  h += '</table></div><h2>この試合の打撃成績<small>自動集計</small></h2><div class="tw"><table class="st stk">' + GTH;
+  E.LINEUP.forEach((s, i) => { const p = E.byId(s.pid); if (!p || !can(p.id)) return; const l = E.line(p.id, g); h += '<tr><td><button data-player="' + p.id + '">' + ordN(i) + '　' + esc(p.name) + '</button></td>' + gTd(l, E.lineExtra(p.id, g)) + '</tr>'; });
   let ex = '', k = 0;
   g.pa.forEach((x) => { if (x.t !== 1 || !x.seq.length || !can(x.pid)) return; const q = XY[x.seq[0]]; k++; const cx = q[0] + ((k * 7) % 9 - 4), cy = q[1] + ((k * 5) % 7 - 3); ex += '<path d="M50 90 L' + cx + ' ' + cy + '" stroke="' + (HITN[x.code] ? '#ffb4a8' : '#fffefb') + '" stroke-width=".5" opacity=".7"/><circle cx="' + cx + '" cy="' + cy + '" r="2" fill="' + (HITN[x.code] ? '#cc3a2b' : '#fffefb') + '" stroke="#17191a" stroke-width=".4"/>'; });
   return h + '</table></div>' + gameField(g, (A.states[A.live.id] || {}).lineup || E.LINEUP, '<h2>この試合の守備成績<small>自動集計</small></h2>') + '<h2>打球方向<small>自チーム</small></h2><div class="pick" style="max-width:300px;margin:0">' + fieldSvg(ex) + '</div><div class="legend"><span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="#cc3a2b"/></svg>ヒット</span><span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="#fffefb" stroke="#17191a"/></svg>アウト・その他</span></div>';
@@ -715,7 +735,7 @@ function vStats() {
   if (!isEd() && PERM().stats === 'self') { const me = E.byId(meId()); h += '<p class="hint" style="margin:0 0 8px">' + (me ? 'この閲覧アカウントは ' + esc(me.name) + ' さんの成績だけ見られます。' : 'このアカウントは選手とひも付いていません。編集者に、お子さんとのひも付けを依頼してください。') + '</p>'; }
   const ps = E.PLAYERS.filter((p) => can(p.id));
   if (!E.PLAYERS.length) return h + '<div class="empty">選手がまだ登録されていません。</div>';
-  return h + '<h3 class="sub">打撃成績</h3><div class="tw"><table class="st"><tr><th>選手</th>' + STH + '</tr>' + ps.map((p) => stRow(esc(p.name), seasonLine(p.id, YEAR), 'data-player="' + p.id + '" data-py="' + YEAR + '"')).join('') + '</table></div>' + vPitchStats() + vFieldStats();
+  return h + '<h3 class="sub">打撃成績</h3><div class="tw"><table class="st stk"><tr><th>選手</th>' + STH + '</tr>' + ps.map((p) => stRow(esc(p.name), seasonBat(p.id, YEAR), 'data-player="' + p.id + '" data-py="' + YEAR + '"')).join('') + '</table></div>' + BNOTE + (seeLive() ? '' : '<p class="hint">「—」は、試合の記録が閲覧アカウントに公開されていないため、計算できないところです。</p>') + vPitchStats() + vFieldStats();
 }
 // ---- 守備成績 ----
 const FTH = '<th>守備機会</th><th>刺殺</th><th>捕殺</th><th>失策</th><th>守備率</th>';
@@ -776,8 +796,8 @@ function vPitchStats() {
 const metaNote = (g) => (g.tournament || g.venue ? '<p class="hint" style="margin:8px 0 0">' + (g.tournament ? '🏆 ' + esc(g.tournament) : '') + (g.tournament && g.venue ? '　' : '') + (g.venue ? '📍 ' + esc(g.venue) : '') + '</p>' : '');
 function gameSheet(id, confirmDel) {
   const g = A.games.find((x) => x.id === id); if (!g) return;
-  let h = '<h3>' + esc(g.played_on.replace(/-/g, '/')) + '　' + esc(g.kind) + X + '</h3><div class="pl"><div class="no">' + g.us + ' - ' + g.them + '</div><div><h4>対 ' + esc(g.opponent || '相手チーム') + '</h4><p>' + esc(A.team.name) + '</p></div></div>' + metaNote(g) + '<div class="sl">打撃成績</div><div class="tw" style="border-top:0"><table class="st"><tr><th>選手</th><th>打数</th><th>安打</th><th>打点</th><th>得点</th><th>四死球</th><th>三振</th><th>盗塁</th></tr>';
-  E.PLAYERS.forEach((p) => { const l = gameLine(g, p.id); if (!l.pa || !can(p.id)) return; h += '<tr><td>' + esc(p.name) + '</td><td>' + l.ab + '</td><td>' + l.h + '</td><td>' + l.rbi + '</td><td>' + l.run + '</td><td>' + l.bb + '</td><td>' + l.k + '</td><td>' + l.sb + '</td></tr>'; });
+  let h = '<h3>' + esc(g.played_on.replace(/-/g, '/')) + '　' + esc(g.kind) + X + '</h3><div class="pl"><div class="no">' + g.us + ' - ' + g.them + '</div><div><h4>対 ' + esc(g.opponent || '相手チーム') + '</h4><p>' + esc(A.team.name) + '</p></div></div>' + metaNote(g) + '<div class="sl">打撃成績</div><div class="tw" style="border-top:0"><table class="st stk">' + GTH;
+  E.PLAYERS.forEach((p) => { if (!can(p.id)) return; const l = gameLine(g, p.id), x = gameExtra(g, p.id, l); if (!l.pa && !l.run && !l.sb && !x.cs) return; h += '<tr><td>' + esc(p.name) + '</td>' + gTd(l, x) + '</tr>'; });
   const pk = Object.keys(g.pitch || {}), st = A.states[id]; let fh = '';
   if (seeLive() && g.status === 'final' && PERM().stats !== 'none' || isEd() && g.status === 'final') { if (st && st.state) fh = gameField(st.state, st.lineup, '<div class="sl">守備成績</div>'); else if (st !== false) { needState(id); fh = '<div class="sl">守備成績</div><p class="hint" style="margin:0">読み込み中…</p>'; } }
   h += '</table></div>' + fh + (pk.length ? '<div class="sl">投手の球数</div><div class="kv" style="grid-template-columns:repeat(' + Math.min(4, pk.length) + ',1fr)">' + pk.map((n) => '<div><b>' + g.pitch[n] + '</b><small>' + esc(n) + '</small></div>').join('') + '</div>' : '') +
@@ -886,16 +906,18 @@ function radar(sk) {
   return '<svg viewBox="0 0 190 190" style="width:100%;max-width:250px;display:block;margin:0 auto" role="img" aria-label="スキル">' + g + '</svg>';
 }
 function playerSheet(id) {
-  const p = E.byId(id); if (!p) return; curCard = id; const ed = isEd(), ys = years(); if (ys.indexOf(cardYear) < 0) cardYear = ys[0]; const r = seasonLine(id, cardYear);
+  const p = E.byId(id); if (!p) return; curCard = id; const ed = isEd(), ys = years(); if (ys.indexOf(cardYear) < 0) cardYear = ys[0];
   let h = '<h3>選手カード' + X + '</h3><div class="pl">' + av(p, 'lg') + '<div style="min-width:0"><h4>' + esc(p.name) + '</h4><p>背番号' + p.no + esc([' ', p.grade, p.bt].filter(Boolean).join('・').replace(' ・', '・')) + '</p>' + (ed ? '<label class="up">' + (p.photo ? '写真を変更' : '写真を入れる') + '<input type="file" accept="image/*" id="photo" data-pid="' + p.id + '"></label>' : '') + '</div></div>' + (ed ? '<button class="btn ghost" style="margin-top:14px" data-editplayer="' + p.id + '">この選手の情報を編集する<small style="display:block;font-weight:500;font-size:11px;color:var(--mute)">名前・背番号・学年・投打・守れるポジション・スキル・メモ</small></button><button class="btn ghost" data-x="growth" data-xv="' + p.id + '">成長シートを作る ' + PAY() + '</button><button class="btn ghost" data-x="book" data-xv="' + p.id + '">卒団ブックを作る ' + PAY('簡易版は無料') + '</button>' : '') +
     '<div class="sl">守れるポジション（濃い色がメイン）</div><div class="tags">' + (p.pos.length ? p.pos.map((q, i) => '<span class="' + (i ? '' : 'm') + '">' + POSL[q] + '</span>').join('') : '<span>未登録</span>') + '</div>';
   const ots = otherTeams(p);
   if (ots.length && ed) h += '<div class="sl">ほかのチームにも登録</div><div class="tags">' + ots.map((x) => '<span>' + esc(x.team) + '・背番号' + x.no + '</span>').join('') + '</div><p class="hint" style="margin:6px 0 0">背番号・打順・試合の成績はチームごとに分かれます。</p>';
   if (p.sk && (ed || PERM().skill)) h += '<div class="sl">スキル（5段階・コーチ評価）</div><div class="tov" style="margin-bottom:4px"><div><small>総合</small><b>' + ov(p) + '</b></div><div class="tsk">' + SKL.map((l, i) => '<span><small>' + l + '</small>' + p.sk[i] + '</span>').join('') + '</div></div>' + radar(p.sk);
   if (can(id) && (ed || PERM().stats !== 'none')) {
+    const r = seasonBat(id, cardYear), bt = batTxt(r), kv = (list, st) => '<div class="kv" style="' + st + '">' + list.map((v) => '<div><b>' + v[0] + '</b><small>' + v[1] + '</small></div>').join('') + '</div>';
     h += '<div class="sl">年度ごとの成績</div><div class="seg">' + ys.map((y) => '<button data-cardyear="' + y + '" aria-pressed="' + (cardYear === y) + '">' + y + '年度</button>').join('') + '</div>' +
-      '<div class="kv" style="margin-top:14px"><div><b>' + r.g + '</b><small>試合</small></div><div><b>' + E.avg(r) + '</b><small>打率</small></div><div><b>' + r.h + '</b><small>安打</small></div><div><b>' + r.rbi + '</b><small>打点</small></div></div>' +
-      '<div class="kv" style="margin-top:12px"><div><b>' + r.run + '</b><small>得点</small></div><div><b>' + r.bb + '</b><small>四死球</small></div><div><b>' + r.k + '</b><small>三振</small></div><div><b>' + r.sb + '</b><small>盗塁</small></div></div>' + cardField(id, cardYear) + '<div class="sl">試合ごとの成績（' + cardYear + '年度）</div><div class="glist" style="border-top:0">';
+      kv([[r.g, '試合'], [r.pa, '打席'], [r.ab, '打数'], [r.h, '安打']], 'margin-top:14px') +
+      kv([[E.avg(r), '打率'], [bt.obp, '出塁率'], [r.rbi, '打点'], [r.run, '得点']], 'margin-top:12px') +
+      kv([[r.bb, '四死球'], [r.k, '三振'], [bt.sbTry, '盗塁機会'], [r.sb, '盗塁数'], [bt.sbRate, '盗塁率']], 'margin-top:12px;grid-template-columns:repeat(5,1fr)') + BNOTE + cardField(id, cardYear) + '<div class="sl">試合ごとの成績（' + cardYear + '年度）</div><div class="glist" style="border-top:0">';
     let any = false;
     A.games.forEach((g) => {
       if (g.season !== cardYear) return; const l = gameLine(g, id); if (!l.pa) return; any = true; const live = g.status === 'live';

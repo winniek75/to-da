@@ -265,9 +265,11 @@ export function runnerOut(b, why) {
   G.log.unshift([innLabel(), runnerName(G.pa[r]) + '　' + WHY[why][1]]);
   if (G.outs >= 3) change();
 }
+// 取り消した盗塁を数から引く（代走が出る前の数 sb0 も、合計を超えないようにする）
+function dropSB(x, n) { x.sb = Math.max(0, x.sb - n); if (x.pr) x.pr.sb0 = Math.min(x.pr.sb0, x.sb); }
 export function runnerBack(b) {
   const r = G.bases[b]; if (r == null || b === 0 || G.bases[b - 1] != null) return; save();
-  G.bases[b] = null; G.bases[b - 1] = r; G.pa[r].reached = b; const u = G.pa[r].adv.pop(); if (u && u.why === 'ER') G.errs[1 - G.pa[r].t]--; addEv('b', { r, to: b });
+  G.bases[b] = null; G.bases[b - 1] = r; G.pa[r].reached = b; const u = G.pa[r].adv.pop(); if (u && u.why === 'ER') G.errs[1 - G.pa[r].t]--; if (u && u.why === 'SB') dropSB(G.pa[r], 1); addEv('b', { r, to: b });
   G.log.unshift([innLabel(), runnerName(G.pa[r]) + '　' + b + '塁に戻す（修正）']);
 }
 // 選手交代・守備変更の記録
@@ -506,6 +508,16 @@ export function line(pid, g) {
   });
   return r;
 }
+// 出塁率と盗塁率に使う、犠飛（sf）と盗塁死（cs）の数。game_lines に列がないので line() には入れず、試合の記録から数える
+export function lineExtra(pid, g) {
+  const r = { sf: 0, cs: 0 };
+  (g || G).pa.forEach((x) => {
+    if (x.t !== 1) return;
+    if (x.pid === pid && x.code === 'SF') r.sf++;
+    if (x.rout && x.rout.why === 'CS' && (x.pr ? x.pr.pid : x.pid) === pid) r.cs++; // 代走が出ていれば代走の選手
+  });
+  return r;
+}
 // その試合に出た自チーム選手の成績（保存用）
 export function allLines(g) {
   g = g || G; const ids = {};
@@ -515,6 +527,12 @@ export function allLines(g) {
 // 年度（4月始まり）
 export function seasonOf(dateStr) { const d = new Date(dateStr + 'T00:00:00'); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; }
 export function avg(r) { return r.ab ? (r.h / r.ab).toFixed(3).replace(/^0/, '') : '---'; }
+const rate3 = (a, n) => (n ? (a / n).toFixed(3).replace(/^0/, '') : '---');
+// 出塁率＝（安打＋四死球）÷（打数＋四死球＋犠飛）。犠打・打撃妨害は分母に入れない
+export function obp(r) { return rate3(r.h + r.bb, r.ab + r.bb + r.sf); }
+// 盗塁機会＝盗塁を試みた数（成功＋盗塁死）、盗塁率＝盗塁÷盗塁機会
+export const sbTry = (r) => r.sb + r.cs;
+export function sbRate(r) { return rate3(r.sb, sbTry(r)); }
 // 投球の率（%・整数）。ストライク率＝ストライク÷球数（ファウル・打った球を含む）、ボール率＝ボール÷球数、空振り率＝空振り÷球数
 export function pitchRates(c) {
   const p = c && c.p ? c.p : 0, f = (v) => (p ? Math.round(v / p * 100) : null);
@@ -558,6 +576,7 @@ export function correctPa(g, k, c) {
   x.kk = x.code === 'K' ? (c.kk || x.kk || 'S') : '';
   if (c.reached != null) {
     x.reached = Math.max(0, Math.min(4, +c.reached || 0)); x.scored = x.reached === 4;
+    dropSB(x, x.adv.filter((a) => a.to > x.reached && a.why === 'SB').length);
     x.adv = x.adv.filter((a) => a.to <= x.reached); if (x.scored) x.rout = null;
   }
   if (c.bs !== undefined) x.bs = BS[c.bs] ? c.bs : '';
